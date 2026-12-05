@@ -133,6 +133,17 @@ class UpgradeRecommenderTest {
         assertEquals(1, longest.fromLevel)
     }
 
+    @Test fun aBuilderFreedDuringBedtimeStartsAtWakeUp() {
+        // The only builder finishes the Army Camp at 02:00; the next upgrade can only be started at 07:00.
+        val now = LocalDateTime.of(2026, 11, 14, 22, 0).toEpochSecond(utc)
+        val job = Job(JobCategory.BUILDER, JobSource.BUILDING, armyCamp, 2, remainingAtT0 = 4 * 3600L, helperLinked = false)
+        val e = VillageExport("#T", now, 1, 1, helpers = emptyList(), jobs = listOf(job), ownedLevels = baseLevels + (armyCamp to listOf(3)), upgradingLevels = mapOf(armyCamp to listOf(2)))
+        val first = run(e, builders = 1, now = now, sleep = SleepWindow(23 * 60, 7 * 60)).picks.first()
+        assertEquals(LocalDateTime.of(2026, 11, 15, 7, 0).toEpochSecond(utc), first.startAt)
+        // Without a bedtime it starts the moment the builder is free.
+        assertEquals(now + 4 * 3600L, run(e, builders = 1, now = now).picks.first().startAt)
+    }
+
     @Test fun newHeroesGetTheirOwnTrackWithTheDefaultTarget() {
         val d = MaxData.fromJson(
             """{"maxTh":1,"items":{"$queen":{"k":"h","c":"a","n":null,"l":${levels(10, day)}},"28000099":{"k":"h","c":"a","n":null,"l":${levels(10, day)}}}}""",

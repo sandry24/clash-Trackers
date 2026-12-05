@@ -194,7 +194,8 @@ object UpgradeRecommender {
         val pickedTracks = mutableListOf<Pair<TrackId, Long>>()
         for (i in 0 until count) {
             if (free.isEmpty()) break
-            val startAt = free.removeAt(0)
+            // A builder that frees up while you sleep gets its next upgrade when you wake up.
+            val startAt = free.removeAt(0).let { sleep?.nextAwake(it, zone) ?: it }
             // Builders still busy on each track when this pick starts.
             val active = running.filter { it.second > startAt }.mapNotNull { itemTrack[it.first.dataId] } +
                 pickedTracks.filter { it.second > startAt }.map { it.first }
