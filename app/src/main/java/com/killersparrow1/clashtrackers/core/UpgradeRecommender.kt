@@ -1,0 +1,242 @@
+package com.killersparrow1.clashtrackers.core
+
+import java.time.ZoneId
+
+/**
+ * Groups of builder work the recommender balances. Every item is placed from the bundled data (kind and category),
+ * so new Town Halls, buildings and heroes are picked up without code changes.
+ */
+enum class TrackType { HERO, OFFENSE, STORAGES, DEFENSES, OTHER, FILLER }
+
+/** One track: a single hero (each hero is its own chain, one builder at a time) or a whole group. */
+data class TrackId(val type: TrackType, val heroId: Int? = null)
+
+/**
+ * How far a track is and how far it should get before the next Town Hall.
+ * [target] and [done] are shares of the track's upgrade time at this Town Hall (0..1).
+ * [leftToTarget] is builder seconds (Gold Pass applied) still needed to reach [target].
+ */
+data class TrackStatus(
+    val id: TrackId,
+    val target: Double,
+    val done: Double,
+    val leftToTarget: Long,
+    /** Builders this track should have busy to finish on time; 0 for the filler track. */
+    val idealBuilders: Double,
+    /** All upgrade seconds of the track at this Town Hall, for combining tracks. */
+    val total: Long = 0,
+)
+
+/** Why a pick was made, for the widget to put in words. */
+data class PickReason(
+    val track: TrackId,
+    val idealBuilders: Double,
+    /** Builders on this track when the pick starts, counting earlier picks. */
+    val activeBuilders: Int,
+    /** A hero whose chain alone sets the TH-ready date. */
+    val critical: Boolean = false,
+    /** Every track is on schedule (or at its target): this one just keeps a builder busy. */
+    val filler: Boolean = false,
+)
+
+data class UpgradePick(
+    val itemId: Int,
+    val fromLevel: Int,
+    val toLevel: Int,
+    /** Upgrade time with the Gold Pass builder boost. */
+    val seconds: Long,
+    /** When a builder is free for it. */
+    val startAt: Long,
+    val finishAt: Long,
+    val finishesInBedtime: Boolean,
+    val reason: PickReason,
+)
+
+data class Recommendation(
+    val townHall: Int,
+    val picks: List<UpgradePick>,
+    /** Estimated moment every track reaches its target, with all builders busy. */
+    val thReadyAt: Long,
+    /** Every track is at its target already. */
+    val ready: Boolean,
+    val tracks: List<TrackStatus>,
+    val builders: Int,
+)
+
+/**
+ * Suggests the next builder upgrades so heroes and the village reach a sensible level for the next Town Hall
+ * at the same time. Running upgrades count as done (their builder is busy anyway). Walls, the laboratory's research,
+ * pets, hero equipment and the Town Hall itself are left out.
+ *
+ * The plan: every track has a target share of its upgrade time. The clock is the longer of (all work left to the
+ * targets / builders) and the longest hero chain, since a hero takes one builder at a time. A track with work X and
+ * a deadline fraction f needs X / (clock * f) builders; the pick goes to the track furthest below that, and the
+ * track's count goes up before the next pick, so the three picks spread over the tracks that are behind.
+ */
+object UpgradeRecommender {
+    const val QUEEN = 28000001
+    const val WARDEN = 28000002
+    private const val TOWN_HALL = 1000001
+    private const val CRAFTING_STATION = 1000097
+    private val STORAGES = setOf(1000003, 1000005, 1000024)
+    private const val TRAP_IDS_FROM = 12_000_000
+
+    /** Targets per track. Heroes not listed (also future ones) use [DEFAULT_HERO_TARGET]. */
+    val HERO_TARGETS = mapOf(QUEEN to 1.0, WARDEN to 1.0)
+    const val DEFAULT_HERO_TARGET = 0.75
+    val TARGETS = mapOf(
+        TrackType.OFFENSE to 1.0,
+        TrackType.STORAGES to 1.0,
+        TrackType.DEFENSES to 0.75,
+        TrackType.OTHER to 0.75,
+        TrackType.FILLER to 0.0,
+    )
+    /** Offense should be done in the first 40% of the run to the next Town Hall. */
+    val DEADLINES = mapOf(TrackType.OFFENSE to 0.4)
+
+    /** A candidate within this share of the longest one may be chosen instead of it when it ends outside bedtime. */
+    private const val BEDTIME_SLACK = 0.5
+
+    private class Copy(val level: Int, var busy: Boolean)
+    private class Entry(val id: Int, val item: MaxItem, val maxLevel: Int, val track: TrackId, val copies: MutableList<Copy>, val gold: GoldPassReduction) {
+        fun secs(i: Int) = gold.reduce(item.steps[i].seconds, JobCategory.BUILDER)
+        val total: Long = copies.size * (0 until maxLevel).sumOf { secs(it) }
+        fun left(): Long = copies.sumOf { c -> (c.level until maxLevel).sumOf { secs(it) } }
+    }
+
+    fun trackOf(id: Int, item: MaxItem): TrackType? {
+        if (id == TOWN_HALL) return null
+        return when (item.kind) {
+            'h' -> TrackType.HERO
+            'b' -> when {
+                id in STORAGES -> TrackType.STORAGES
+                item.category == 'a' -> TrackType.OFFENSE
+                item.category == 'd' || item.category == 'c' -> TrackType.DEFENSES
+                item.category == 'p' && id >= TRAP_IDS_FROM -> TrackType.DEFENSES
+                item.category == 'r' -> TrackType.FILLER
+                else -> TrackType.OTHER
+            }
+            else -> null // walls, research, pets, equipment, Builder Base
+        }
+    }
+
+    fun target(track: TrackId): Double =
+        if (track.type == TrackType.HERO) HERO_TARGETS[track.heroId] ?: DEFAULT_HERO_TARGET else TARGETS[track.type] ?: 0.75
+
+    /**
+     * [builders]: regular builders (not the Goblin). [jobFinish] gives a running builder job's finish time (with boosts).
+     * Null when the export has no Town Hall or no levels.
+     */
+    fun compute(
+        data: MaxData,
+        export: VillageExport,
+        builders: Int,
+        now: Long,
+        jobFinish: (Job) -> Long,
+        goldPass: GoldPassReduction = GoldPassReduction.NONE,
+        sleep: SleepWindow? = null,
+        zone: ZoneId = ZoneId.systemDefault(),
+        count: Int = 3,
+    ): Recommendation? {
+        val th = export.townHallLevel?.coerceIn(1, data.maxTownHall.coerceAtLeast(1)) ?: return null
+        if (data.items.isEmpty() || export.ownedLevels.isEmpty()) return null
+        val workers = builders.coerceAtLeast(1)
+
+        val entries = mutableListOf<Entry>()
+        for ((id, item) in data.items) {
+            val type = trackOf(id, item) ?: continue
+            val maxLevel = item.steps.indexOfLast { it.townHall <= th } + 1
+            if (maxLevel == 0) continue
+            if (item.category == 'c' && !export.ownedLevels.containsKey(CRAFTING_STATION)) continue
+            val n = if (item.counts == null) 1 else item.counts.getOrElse(th) { item.counts.lastOrNull() ?: 0 }
+            if (n == 0) continue
+            // Owned levels already count a running upgrade as its next level, so its work is treated as done.
+            val levels = (export.ownedLevels[id] ?: emptyList()).sortedDescending().take(n).toMutableList()
+            while (levels.size < n) levels += 0
+            val copies = levels.map { Copy(it.coerceAtMost(maxLevel), false) }.toMutableList()
+            // A hero you have not unlocked comes with the Hero Hall, not from a builder.
+            if (type == TrackType.HERO) copies.filter { it.level == 0 }.forEach { it.busy = true }
+            for (real in export.upgradingLevels[id].orEmpty()) copies.firstOrNull { !it.busy && it.level == (real + 1).coerceAtMost(maxLevel) }?.busy = true
+            val track = TrackId(type, if (type == TrackType.HERO) id else null)
+            entries += Entry(id, item, maxLevel, track, copies, goldPass)
+        }
+        if (entries.isEmpty()) return null
+        // A hero being upgraded cannot take a second builder.
+        entries.filter { it.track.type == TrackType.HERO && export.builderJobs.any { j -> j.dataId == it.id } }.forEach { e -> e.copies.forEach { it.busy = true } }
+
+        val byTrack = entries.groupBy { it.track }
+        fun leftToTarget(track: TrackId, list: List<Entry>): Long {
+            val total = list.sumOf { it.total }
+            val left = list.sumOf { it.left() }
+            return (left - Math.round((1 - target(track)) * total)).coerceAtLeast(0)
+        }
+
+        val left0 = byTrack.mapValues { (k, v) -> leftToTarget(k, v) }
+        val heroMax = left0.filterKeys { it.type == TrackType.HERO }.values.maxOrNull() ?: 0L
+        val clock = maxOf(left0.filterKeys { it.type != TrackType.FILLER }.values.sum() / workers, heroMax)
+        fun ideal(track: TrackId, left: Long): Double =
+            if (track.type == TrackType.FILLER || clock <= 0) 0.0 else left / (clock * (DEADLINES[track.type] ?: 1.0))
+
+        val statuses = byTrack.map { (k, v) ->
+            val total = v.sumOf { it.total }
+            val done = if (total > 0) (total - v.sumOf { it.left() }).toDouble() / total else 1.0
+            TrackStatus(k, target(k), done, left0.getValue(k), ideal(k, left0.getValue(k)), total)
+        }.sortedWith(compareBy({ it.id.type.ordinal }, { it.id.heroId ?: 0 }))
+
+        // Builders: idle ones are free now; busy ones in order of their finish.
+        val itemTrack = entries.associate { it.id to it.track }
+        val running = export.regularBuilderJobs.map { it to jobFinish(it) }.sortedBy { it.second }
+        val idle = (workers - running.size).coerceAtLeast(0)
+        // When each builder is next free; a pick's builder comes back when the pick finishes.
+        val free = (List(idle) { now } + running.map { maxOf(it.second, now) }).sorted().toMutableList()
+
+        val picks = mutableListOf<UpgradePick>()
+        val pickedTracks = mutableListOf<Pair<TrackId, Long>>()
+        for (i in 0 until count) {
+            if (free.isEmpty()) break
+            val startAt = free.removeAt(0)
+            // Builders still busy on each track when this pick starts.
+            val active = running.filter { it.second > startAt }.mapNotNull { itemTrack[it.first.dataId] } +
+                pickedTracks.filter { it.second > startAt }.map { it.first }
+            val options = byTrack.keys.filter { t -> candidates(byTrack.getValue(t)).isNotEmpty() }
+            if (options.isEmpty()) break
+            val behind = options.filter { leftToTarget(it, byTrack.getValue(it)) > 0 && it.type != TrackType.FILLER }
+            val track: TrackId
+            val filler: Boolean
+            if (behind.isNotEmpty()) {
+                track = behind.maxWith(compareBy<TrackId>({ t -> ideal(t, left0.getValue(t)) - active.count { it == t } }, { t -> leftToTarget(t, byTrack.getValue(t)) }))
+                filler = false
+            } else {
+                // Everything is at its target: keep builders busy, non-filler work first, the most left first.
+                track = options.maxWith(compareBy<TrackId>({ it.type != TrackType.FILLER }, { t -> byTrack.getValue(t).sumOf { it.left() } }))
+                filler = true
+            }
+            val list = byTrack.getValue(track)
+            val cands = candidates(list)
+            val longest = cands.maxOf { (e, c) -> e.secs(c.level) }
+            fun ends(e: Entry, c: Copy) = startAt + e.secs(c.level)
+            fun awake(e: Entry, c: Copy) = sleep == null || !sleep.asleep(ends(e, c), zone)
+            val (entry, copy) = cands.filter { (e, c) -> awake(e, c) && e.secs(c.level) >= longest * BEDTIME_SLACK }.maxByOrNull { (e, c) -> e.secs(c.level) }
+                ?: cands.maxBy { (e, c) -> e.secs(c.level) }
+            val secs = entry.secs(copy.level)
+            val reason = PickReason(
+                track, ideal(track, left0.getValue(track)), active.count { it == track },
+                critical = track.type == TrackType.HERO && left0.getValue(track) > 0 && left0.getValue(track) >= clock, filler = filler,
+            )
+            picks += UpgradePick(entry.id, copy.level, copy.level + 1, secs, startAt, startAt + secs, !awake(entry, copy), reason)
+            // The picked copy counts as done for the next picks, like a running upgrade.
+            entry.copies[entry.copies.indexOf(copy)] = Copy(copy.level + 1, true)
+            if (track.type == TrackType.HERO) entry.copies.forEach { it.busy = true }
+            pickedTracks += track to startAt + secs
+            free += startAt + secs
+            free.sort()
+        }
+        return Recommendation(th, picks, now + clock, clock <= 0, statuses, workers)
+    }
+
+    /** Next level of every free copy below the cap, one per distinct level of an item. */
+    private fun candidates(list: List<Entry>): List<Pair<Entry, Copy>> = list.flatMap { e ->
+        e.copies.filter { !it.busy && it.level < e.maxLevel }
+            .distinctBy { it.level }.map { e to it }
+    }
+}

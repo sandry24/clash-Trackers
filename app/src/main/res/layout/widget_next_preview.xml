@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher widget-picker preview of Next upgrades with sample picks. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_panel" android:orientation="vertical" android:padding="10dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_one"
+        android:singleLine="true" android:text="Chief · Next upgrades" android:textColor="@color/w_white" android:textSize="14sp" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="6dp"
+        android:singleLine="true" android:text="TH-ready ~Tue 14 Apr · 128 d" android:textColor="@color/w_sub" android:textSize="11sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:layout_marginBottom="3dp" android:background="@drawable/row_slot" android:gravity="center_vertical"
+        android:orientation="vertical" android:paddingStart="8dp" android:paddingEnd="8dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_one"
+            android:singleLine="true" android:text="Archer Queen 88 &#8594; 89" android:textColor="@color/w_white" android:textSize="13sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
+            android:text="6d 12h · ends Sun 19:40" android:textColor="@color/w_sub" android:textSize="10sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
+            android:text="Sets the TH-ready date" android:textColor="@color/w_sub" android:textSize="10sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:layout_marginBottom="3dp" android:background="@drawable/row_slot" android:gravity="center_vertical"
+        android:orientation="vertical" android:paddingStart="8dp" android:paddingEnd="8dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_one"
+            android:singleLine="true" android:text="Inferno Tower 9 &#8594; 10" android:textColor="@color/w_white" android:textSize="13sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
+            android:text="5d · ends Sat 14:10" android:textColor="@color/w_sub" android:textSize="10sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
+            android:text="Defenses: need ~2 builders, have 1" android:textColor="@color/w_sub" android:textSize="10sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:layout_marginBottom="3dp" android:background="@drawable/row_slot" android:gravity="center_vertical"
+        android:orientation="vertical" android:paddingStart="8dp" android:paddingEnd="8dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_one"
+            android:singleLine="true" android:text="Army Camp 11 &#8594; 12" android:textColor="@color/w_white" android:textSize="13sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
+            android:text="4d 6h · ends Fri 22:30 !" android:textColor="@color/w_sub" android:textSize="10sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
+            android:text="Offense: 82% done, target 100%" android:textColor="@color/w_sub" android:textSize="10sp" />
+    </LinearLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
+        android:text="Heroes 71% · Offense 88% · Defenses 54%" android:textColor="@color/w_sub" android:textSize="10sp" />
+</LinearLayout>

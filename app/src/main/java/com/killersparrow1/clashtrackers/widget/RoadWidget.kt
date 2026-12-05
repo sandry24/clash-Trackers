@@ -213,6 +213,8 @@ class RoadWidgetConfigActivity : ComponentActivity() {
             return
         }
         setResult(RESULT_CANCELED)
+        // The Next upgrades widget uses this screen too.
+        val isNext = AppWidgetManager.getInstance(this).getAppWidgetInfo(appWidgetId)?.provider?.className == NextUpgradesReceiver::class.java.name
         val scope = CoroutineScope(Dispatchers.Main)
         setContent {
             ClashTimerTheme {
@@ -236,7 +238,7 @@ class RoadWidgetConfigActivity : ComponentActivity() {
                         if (tag == null || accounts.none { it.tag == tag }) tag = accounts.firstOrNull()?.tag
                     }
                     Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text(stringResource(R.string.road_widget_name), style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(if (isNext) R.string.next_widget_name else R.string.road_widget_name), style = MaterialTheme.typography.titleLarge)
                         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (accounts.isNotEmpty()) {
                                 Text(stringResource(R.string.widget_choose_account), style = MaterialTheme.typography.titleMedium)
@@ -265,7 +267,8 @@ class RoadWidgetConfigActivity : ComponentActivity() {
                                 scope.launch {
                                     tag?.let { repo.setWidgetAccount(appWidgetId, it) }
                                     repo.setWidgetTheme(appWidgetId, theme ?: "material_you")
-                                    RoadWidgetUpdater.updateAll(this@RoadWidgetConfigActivity, force = true)
+                                    if (isNext) NextUpgradesUpdater.updateAll(this@RoadWidgetConfigActivity, force = true)
+                                    else RoadWidgetUpdater.updateAll(this@RoadWidgetConfigActivity, force = true)
                                     setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
                                     finish()
                                 }

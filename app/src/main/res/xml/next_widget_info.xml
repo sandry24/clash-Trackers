@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Next upgrades: default 4x2. Redrawn on every widget refresh (sync, timer finishes), so there is no periodic update. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/next_widget_description"
+    android:initialLayout="@layout/widget_next"
+    android:previewLayout="@layout/widget_next_preview"
+    android:minWidth="180dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:configure="com.killersparrow1.clashtrackers.widget.RoadWidgetConfigActivity"
+    android:widgetFeatures="reconfigurable" />

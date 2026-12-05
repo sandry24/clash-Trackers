@@ -147,6 +147,18 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/road_widget_info" />
         </receiver>
+        <!-- Next upgrades widget (widget/NextUpgradesWidget.kt): shares the Road to max setup screen. -->
+        <receiver
+            android:name=".widget.NextUpgradesReceiver"
+            android:exported="true"
+            android:label="@string/next_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_widget_info" />
+        </receiver>
         <activity
             android:name=".widget.RoadWidgetConfigActivity"
             android:exported="true"
