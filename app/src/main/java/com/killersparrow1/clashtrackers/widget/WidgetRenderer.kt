@@ -25,6 +25,7 @@ import com.killersparrow1.clashtrackers.core.GameIds
 import com.killersparrow1.clashtrackers.sync.ClockTowerTracking
 import com.killersparrow1.clashtrackers.core.Countdown
 import com.killersparrow1.clashtrackers.core.Finish
+import com.killersparrow1.clashtrackers.core.FinishLabel
 import com.killersparrow1.clashtrackers.core.FooterTone
 import com.killersparrow1.clashtrackers.core.RowButton
 import com.killersparrow1.clashtrackers.core.RowKind
@@ -32,6 +33,8 @@ import com.killersparrow1.clashtrackers.core.WidgetActions
 import com.killersparrow1.clashtrackers.core.WidgetModel
 import com.killersparrow1.clashtrackers.core.WidgetRow
 import com.killersparrow1.clashtrackers.locale.LanguageManager
+import com.killersparrow1.clashtrackers.sync.SleepStore
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 /** Maps a [WidgetModel] onto `widget_root.xml` + one `widget_row*.xml` per row. */
@@ -207,6 +210,11 @@ class WidgetRenderer(private val context: Context) {
         }
         rv.setViewVisibility(R.id.empty, View.GONE)
         rv.setViewVisibility(R.id.content, View.VISIBLE)
+        nextTimer(rv, model, liveCountdown, t)
+        // Taps on the name, the footer or the empty space under the rows open the app (buttons keep their own taps).
+        val open = openAppIntent()
+        rv.setOnClickPendingIntent(R.id.panel, open)
+        rv.setOnClickPendingIntent(R.id.list_area, open)
 
         // The sections and rows live in a scrolling list filled by WidgetListService (see listItems/headerView/rowView).
         attachList(rv, appWidgetId, small = false, cols = tileColumns(options), model = model, live = liveCountdown)
@@ -339,6 +347,9 @@ class WidgetRenderer(private val context: Context) {
         }
         rv.setViewVisibility(R.id.empty, View.GONE)
         rv.setViewVisibility(R.id.content, View.VISIBLE)
+        val open = openAppIntent()
+        rv.setOnClickPendingIntent(R.id.panel, open)
+        rv.setOnClickPendingIntent(R.id.list_area, open)
 
         // Every running timer, soonest first, in a scrolling list (WidgetListService, "small" mode).
         attachList(rv, appWidgetId, small = true, cols = TILES_PER_ROW, model = model, live = liveCountdown)
@@ -439,6 +450,7 @@ class WidgetRenderer(private val context: Context) {
             v.setViewVisibility(R.id.row_clock, View.VISIBLE)
             v.setViewVisibility(R.id.row_chrono, View.VISIBLE)
             v.setViewVisibility(R.id.row_text, View.GONE)
+            v.setViewVisibility(R.id.row_eta, View.GONE)
             v.setViewVisibility(R.id.row_check, View.GONE)
             v.setViewVisibility(R.id.row_btn, View.VISIBLE)
             v.setViewVisibility(R.id.row_btn_icon, View.GONE)
@@ -497,8 +509,17 @@ class WidgetRenderer(private val context: Context) {
                     v.setViewVisibility(R.id.row_text, View.VISIBLE)
                     v.setTextViewText(R.id.row_text, row.staticStatus)
                 }
+                val finishAt = row.finishAt
+                if (finishAt != null) {
+                    v.setViewVisibility(R.id.row_eta, View.VISIBLE)
+                    v.setTextViewText(R.id.row_eta, finishLabel(finishAt, nowMs / 1000, t))
+                    v.setTextColor(R.id.row_eta, t.sub)
+                } else {
+                    v.setViewVisibility(R.id.row_eta, View.GONE)
+                }
             }
             RowKind.COMPLETED, RowKind.IDLE -> {
+                v.setViewVisibility(R.id.row_eta, View.GONE)
                 ROW_FILLS.forEach { v.setViewVisibility(it, View.GONE) }
                 v.setViewVisibility(R.id.row_clock, View.GONE)
                 v.setViewVisibility(R.id.row_chrono, View.GONE)
@@ -709,6 +730,58 @@ class WidgetRenderer(private val context: Context) {
             color?.let { sb.setSpan(ForegroundColorSpan(it), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
         }
         return sb
+    }
+
+    /**
+     * Header: countdown of the timer that finishes first (Home Village or Builder Base) and its clock time,
+     * so the next time the game needs opening is visible without scrolling. Hidden when nothing runs.
+     */
+    private fun nextTimer(rv: RemoteViews, model: WidgetModel, live: Boolean, t: Palette) {
+        val nowMs = System.currentTimeMillis()
+        val next = model.nextRow?.takeIf { it.finishAt != null && !Finish.isDone(it.finishAt, nowMs / 1000) }
+        if (next == null) {
+            rv.setViewVisibility(R.id.next_box, View.GONE)
+            return
+        }
+        val finishAt = next.finishAt!!
+        rv.setViewVisibility(R.id.next_box, View.VISIBLE)
+        icons.bitmap("clock", (12 * density).roundToInt())?.let { rv.setImageViewBitmap(R.id.next_clock, it) }
+        val segment = if (live) Countdown.segment(finishAt, nowMs, next.text.day) else null
+        if (segment != null) {
+            rv.setViewVisibility(R.id.next_chrono, View.VISIBLE)
+            rv.setViewVisibility(R.id.next_text, View.GONE)
+            rv.setChronometer(R.id.next_chrono, SystemClock.elapsedRealtime() + segment.chronometerMs, segment.format, true)
+            rv.setChronometerCountDown(R.id.next_chrono, true)
+            rv.setTextColor(R.id.next_chrono, t.text)
+        } else {
+            rv.setViewVisibility(R.id.next_chrono, View.GONE)
+            rv.setViewVisibility(R.id.next_text, View.VISIBLE)
+            rv.setTextViewText(R.id.next_text, next.text.formatRemaining(finishAt - nowMs / 1000))
+            rv.setTextColor(R.id.next_text, t.text)
+        }
+        rv.setTextViewText(R.id.next_eta, finishLabel(finishAt, nowMs / 1000, t))
+        rv.setTextColor(R.id.next_eta, t.sub)
+    }
+
+    /** `23:40` or `Tue 14:00`, plus a red `!` when it finishes inside the bedtime hours set on the Bedtime tab. */
+    private fun finishLabel(finishAt: Long, nowSec: Long, t: Palette): CharSequence {
+        val zone = ZoneId.systemDefault()
+        val locale = lctx.resources.configuration.locales[0]
+        val use24h = android.text.format.DateFormat.is24HourFormat(context)
+        val sb = SpannableStringBuilder(FinishLabel.text(finishAt, nowSec, zone, locale, use24h))
+        if (FinishLabel.inBedtime(finishAt, SleepStore.get(context), zone)) {
+            val start = sb.length
+            sb.append(" !")
+            sb.setSpan(ForegroundColorSpan(t.error), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return sb
+    }
+
+    private fun openAppIntent(): PendingIntent {
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent(context, com.killersparrow1.clashtrackers.MainActivity::class.java)
+        return PendingIntent.getActivity(context, 12, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     /** The Sync button starts the invisible Sync screen, which reads the copied village data without opening the app. */

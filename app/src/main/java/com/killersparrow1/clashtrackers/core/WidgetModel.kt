@@ -30,7 +30,7 @@ data class WidgetModel(
     val builderPotion: BoostPill,
     val researchPotion: BoostPill,
     val petPotion: BoostPill,
-    /** Builder Base Clock Tower potion; tap adds an hour like the other potions. */
+    /** Builder Base Clock Tower potion; tap adds 30 minutes (one potion). */
     val clockTowerPotion: BoostPill = BoostPill(BoostType.CLOCK_TOWER_POTION, null),
     /** One row per builder job (finished ones say Completed); free builders get no rows. */
     val builderRows: List<WidgetRow>,
@@ -72,6 +72,9 @@ data class WidgetModel(
     /** Every lab row, soonest finish first (just [labRow] unless the Goblin researcher is also working). */
     val labRows: List<WidgetRow> get() = listOf(labRow) + extraLabRows
     val allRows: List<WidgetRow> get() = builderRows + labRows + petRow + bbRows + listOfNotNull(starLabRow)
+
+    /** The running timer that finishes first, Home Village and Builder Base together; null when nothing runs. */
+    val nextRow: WidgetRow? get() = allRows.filter { it.kind == RowKind.RUNNING && it.finishAt != null }.minByOrNull { it.finishAt!! }
 
     /** Picks the top [maxRows] soonest finishing running timers across builders, lab, and pets. */
     fun topTimers(maxRows: Int = 3): Pair<List<WidgetRow>, Int> {

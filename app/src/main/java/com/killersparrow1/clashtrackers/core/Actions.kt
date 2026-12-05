@@ -25,13 +25,20 @@ object WidgetActions {
         return state.copy(links = newLinks)
     }
 
-    /** Potion / Bite button: one more hour of [type] from [now], or right after the running one. */
+    /**
+     * Potion / Bite button: one more potion of [type] from [now], or right after the running one.
+     * Most potions last an hour; the Clock Tower potion lasts 30 minutes.
+     */
     fun addBoost(state: AppState, type: BoostType, now: Long, settings: BoostSettings): AppState {
         if (state.export == null) return state
         // Windows that ended before the export are already in its timers; drop them while we're here.
         val kept = state.boosts.filter { it.end > (state.export?.timestamp ?: 0) }
-        return state.copy(boosts = BoostStacking.add(kept, type, now, settings.boostDurationSec))
+        return state.copy(boosts = BoostStacking.add(kept, type, now, durationFor(type, settings)))
     }
+
+    /** Length of one potion of [type]. The speed (saving per hour) is unchanged, only the window is shorter. */
+    fun durationFor(type: BoostType, settings: BoostSettings): Long =
+        if (type == BoostType.CLOCK_TOWER_POTION) ClockTowerData.POTION_DURATION_SEC else settings.boostDurationSec
 
     /** Small `−` next to a running boost: undo the last hour of [type]. */
     fun undoBoost(state: AppState, type: BoostType, now: Long): AppState =
@@ -64,7 +71,7 @@ object WidgetActions {
                     else -> "$helper linked to ${jobName(new)}" + (jobName(old)?.let { " (moved from $it)" } ?: "")
                 }
             }
-            ADD_BOOST -> "${boostName(arg)} +1 h" + if (after.boosts.size == before.boosts.size) " (ignored)" else ""
+            ADD_BOOST -> "${boostName(arg)} " + (if (arg == BoostType.CLOCK_TOWER_POTION.name) "+30 min" else "+1 h") +if (after.boosts.size == before.boosts.size) " (ignored)" else ""
             UNDO_BOOST -> "${boostName(arg)} undo" + if (after.boosts == before.boosts) " (nothing to undo)" else ""
             else -> "Unknown tap $action/$arg"
         }

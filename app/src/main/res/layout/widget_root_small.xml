@@ -60,13 +60,20 @@
         android:layout_weight="1"
         android:orientation="vertical">
 
-        <ListView
-            android:id="@+id/list"
+        <!-- The list only takes the height of its rows; the rest of this frame is empty space that opens the app. -->
+        <FrameLayout
+            android:id="@+id/list_area"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:divider="@null"
-            android:dividerHeight="0dp"
-            android:scrollbars="none" />
+            android:layout_height="match_parent">
+
+            <ListView
+                android:id="@+id/list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:divider="@null"
+                android:dividerHeight="0dp"
+                android:scrollbars="none" />
+        </FrameLayout>
     </LinearLayout>
 
 </LinearLayout>

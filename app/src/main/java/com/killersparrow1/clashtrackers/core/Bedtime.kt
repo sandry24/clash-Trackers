@@ -92,6 +92,15 @@ object Bedtime {
         PlanSlot.STAR_LAB -> setOf('S')
     }
 
+    /** Which Gold Pass reduction applies to a slot (none for pets and the Builder Base). */
+    fun category(slot: PlanSlot): JobCategory = when (slot) {
+        PlanSlot.BUILDER -> JobCategory.BUILDER
+        PlanSlot.LAB -> JobCategory.LAB
+        PlanSlot.PET -> JobCategory.PET
+        PlanSlot.BB_BUILDER -> JobCategory.BB_BUILDER
+        PlanSlot.STAR_LAB -> JobCategory.STAR_LAB
+    }
+
     /** The Builder Hall level (the Builder Base's "Town Hall"); null when there is no Builder Base. A Builder Hall being upgraded still counts at its current level. */
     fun builderHall(export: VillageExport): Int? {
         val level = export.ownedLevels[GameIds.BUILDER_HALL]?.maxOrNull() ?: return null
@@ -99,7 +108,7 @@ object Bedtime {
     }
 
     /**
-     * Base times only (no potions, helpers or Gold Pass), so finish times are estimates.
+     * Base times with the player's [goldPass] reduction (no potions or helpers), so finish times are estimates.
      * A candidate must still be running when the next sleep starts and finish while the player is awake.
      * Items already being upgraded are left out (one copy per running job).
      */
@@ -112,6 +121,7 @@ object Bedtime {
         zone: ZoneId,
         limit: Int = 12,
         filter: PlanFilter = PlanFilter(),
+        goldPass: GoldPassReduction = GoldPassReduction.NONE,
     ): BedtimePlan? {
         val builderBase = slot == PlanSlot.BB_BUILDER || slot == PlanSlot.STAR_LAB
         val townHall = if (builderBase) builderHall(export) ?: return null
@@ -120,6 +130,7 @@ object Bedtime {
         val startAt = window.nextAwake(freeAt, zone)
         val wakeAt = window.nextAwake(window.nextSleepStart(startAt, zone), zone)
         val kinds = kinds(slot)
+        val category = category(slot)
         val out = ArrayList<PlanCandidate>()
         for ((id, item) in data.items) {
             if (item.kind !in kinds) continue
@@ -138,9 +149,10 @@ object Bedtime {
                 if (level >= maxLevel) continue
                 val step = item.steps[level]
                 if (step.seconds <= 0) continue
-                val finishAt = startAt + step.seconds
+                val seconds = goldPass.reduce(step.seconds, category)
+                val finishAt = startAt + seconds
                 if (finishAt < wakeAt || window.asleep(finishAt, zone)) continue
-                out += PlanCandidate(id, level + 1, copies, step.seconds, step.cost, step.resource, finishAt, item.category)
+                out += PlanCandidate(id, level + 1, copies, seconds, step.cost, step.resource, finishAt, item.category)
             }
         }
         return BedtimePlan(startAt, wakeAt, filter.sorted(out.filter(filter::accepts)).take(limit))

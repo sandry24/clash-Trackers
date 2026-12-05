@@ -64,7 +64,7 @@
     <string name="plan_free_now">A slot is free now</string>
     <string name="plan_done_at">Done %1$s</string>
     <string name="plan_none">Nothing would run through the night and finish after you wake from this start time.</string>
-    <string name="plan_estimate_note">Estimates from base times: potions, helpers and the Gold Pass are not counted, so the real finish can be earlier.</string>
+    <string name="plan_estimate_note">Estimates from base times with your Gold Pass reduction: potions and helpers are not counted, so the real finish can be earlier.</string>
     <string name="plan_pick_time">Set time</string>
     <string name="accounts_title">Accounts</string>
     <string name="accounts_count">%1$d saved</string>
@@ -416,7 +416,7 @@
     <string name="bob_unlocked">B.O.B. is unlocked.</string>
     <string name="bob_progress">%1$d of %2$d done</string>
     <string name="bob_next">Next: %1$s</string>
-    <string name="bob_total">%1$s of upgrades left · %2$s Builder Gold · %3$s Gold</string>
+    <string name="bob_total">%1$s of upgrades left · %2$s Builder Gold · %3$s Builder Elixir · %4$s Gold</string>
     <string name="bob_note">The list and the gear-up prices and times follow ClashClock\'s guide. Other times and costs come from the game data, without potions, helpers or the Gold Pass, so they are estimates.</string>
     <string name="bob_gear_up">%1$s gear-up</string>
     <string name="bob_troop">Any troop at level 18</string>
@@ -429,6 +429,12 @@
     <string name="bob_hero_split">Battle Machine to %1$d, Battle Copter to %2$d</string>
     <string name="bob_quickest">Quickest: %1$s</string>
     <string name="bob_builder_gold">%1$s Builder Gold</string>
+    <string name="bob_builder_elixir">%1$s Builder Elixir</string>
+    <string name="bob_highest">Highest: %1$s</string>
+    <string name="road_widget_bob">B.O.B</string>
+    <string name="road_widget_bob_unlocked">Unlocked</string>
+    <string name="resource_builder_gold">Builder Gold</string>
+    <string name="resource_builder_elixir">Builder Elixir</string>
     <string name="bob_needs_bh">Needs Builder Hall %1$d</string>
     <string name="road_widget_name">Road to max</string>
     <string name="road_widget_description">Time and resources still needed to max your Town Hall</string>

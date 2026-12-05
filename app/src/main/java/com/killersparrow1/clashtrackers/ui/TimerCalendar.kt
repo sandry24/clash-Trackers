@@ -62,6 +62,7 @@ import com.killersparrow1.clashtrackers.core.WidgetModel
 import com.killersparrow1.clashtrackers.core.WidgetRow
 import com.killersparrow1.clashtrackers.data.MaxDataStore
 import com.killersparrow1.clashtrackers.data.Names
+import com.killersparrow1.clashtrackers.sync.GoldPassStore
 import com.killersparrow1.clashtrackers.sync.SleepStore
 import com.killersparrow1.clashtrackers.widget.WidgetIcons
 import java.time.Instant
@@ -119,8 +120,9 @@ internal fun TimerCalendar(model: WidgetModel, export: VillageExport?, now: Long
         stringResource(R.string.plan_pets), stringResource(R.string.filter_bb),
     )
 
+    val goldPass = remember(model.accountTag, GoldPassStore.version) { GoldPassStore.reduction(context, model.accountTag) }
     // Suggestions are recomputed once a minute, not every second.
-    val sections = remember(export, filter, now / 60, window) {
+    val sections = remember(export, filter, now / 60, window, goldPass) {
         fun running(row: WidgetRow): Bar? {
             val end = row.finishAt ?: return null
             if (row.kind != RowKind.RUNNING) return null
@@ -130,7 +132,7 @@ internal fun TimerCalendar(model: WidgetModel, export: VillageExport?, now: Long
         val used = HashMap<Pair<Int, Int>, Int>()
         fun next(slot: PlanSlot, freeAt: Long): Bar? {
             if (export == null) return null
-            val plan = Bedtime.plan(data, export, slot, freeAt, window, zone, limit = 40) ?: return null
+            val plan = Bedtime.plan(data, export, slot, freeAt, window, zone, limit = 40, goldPass = goldPass) ?: return null
             val pick = plan.items.firstOrNull { (used[it.id to it.level] ?: 0) < it.count } ?: return null
             used[pick.id to pick.level] = (used[pick.id to pick.level] ?: 0) + 1
             val title = "${names.name(pick.id)} ➛ ${pick.level}"

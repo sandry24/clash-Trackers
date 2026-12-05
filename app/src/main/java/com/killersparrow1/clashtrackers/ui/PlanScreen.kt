@@ -62,6 +62,7 @@ import com.killersparrow1.clashtrackers.core.VillageExport
 import com.killersparrow1.clashtrackers.core.WidgetModel
 import com.killersparrow1.clashtrackers.data.MaxDataStore
 import com.killersparrow1.clashtrackers.data.Names
+import com.killersparrow1.clashtrackers.sync.GoldPassStore
 import com.killersparrow1.clashtrackers.sync.SleepStore
 import com.killersparrow1.clashtrackers.widget.WidgetIcons
 import java.time.Instant
@@ -75,6 +76,8 @@ import java.util.Locale
 @Composable
 internal fun PlanPage(export: VillageExport?, model: WidgetModel, now: Long, page: Int) {
     val context = LocalContext.current
+    // The Gold Pass percentages set in the app shorten the suggested upgrades too.
+    val goldPass = remember(model.accountTag, GoldPassStore.version) { GoldPassStore.reduction(context, model.accountTag) }
     val data = remember(MaxDataStore.version) { MaxDataStore.get(context) }
     var window by remember { mutableStateOf(SleepStore.get(context)) }
     val zone = remember { ZoneId.systemDefault() }
@@ -122,7 +125,7 @@ internal fun PlanPage(export: VillageExport?, model: WidgetModel, now: Long, pag
                     }
                     // A slot that is free now keeps moving with the clock: recompute once a minute, not every second.
                     val key = if (freeAt <= now) now / 60 * 60 else freeAt
-                    val plan = remember(export, slot, key, window, filter) { Bedtime.plan(data, export, slot, key, window, zone, filter = filter) }
+                    val plan = remember(export, slot, key, window, filter, goldPass) { Bedtime.plan(data, export, slot, key, window, zone, filter = filter, goldPass = goldPass) }
                     SlotCard(slot, freeAt - now > 60, freeAt, plan?.items.orEmpty(), zone)
                 }
             }

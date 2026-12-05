@@ -75,7 +75,7 @@ internal fun BobChip(plan: BobPlan) {
                     Text(
                         stringResource(
                             R.string.bob_total,
-                            duration(plan.remainingSeconds, dayUnit), compact(plan.builderGold), compact(plan.gold),
+                            duration(plan.remainingSeconds, dayUnit), compact(plan.builderGold), compact(plan.builderElixir), compact(plan.gold),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -129,13 +129,13 @@ private fun BobRowView(row: BobRow, highlight: Boolean, dimmed: Boolean, name: (
                 }
                 Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!row.done && (row.kind == BobKind.TROOP || row.kind == BobKind.DEFENCE) && row.itemId != 0) {
-                    Text(stringResource(R.string.bob_quickest, name(row.itemId)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(if (row.kind == BobKind.TROOP) R.string.bob_highest else R.string.bob_quickest, name(row.itemId)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (!row.done && row.kind != BobKind.GEAR_UP && (row.seconds > 0 || row.cost > 0)) {
                     Text(
                         listOfNotNull(
                             row.seconds.takeIf { it > 0 }?.let { duration(it, dayUnit) },
-                            row.cost.takeIf { it > 0 }?.let { stringResource(R.string.bob_builder_gold, compact(it)) },
+                            row.cost.takeIf { it > 0 }?.let { stringResource(if (row.resource == 5) R.string.bob_builder_elixir else R.string.bob_builder_gold, compact(it)) },
                         ).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
