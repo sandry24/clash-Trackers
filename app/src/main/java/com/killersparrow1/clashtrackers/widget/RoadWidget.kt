@@ -41,8 +41,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.killersparrow1.clashtrackers.R
 import com.killersparrow1.clashtrackers.core.AppSettings
-import com.killersparrow1.clashtrackers.core.BobPlan
-import com.killersparrow1.clashtrackers.core.BobPlanner
 import com.killersparrow1.clashtrackers.core.Countdown
 import com.killersparrow1.clashtrackers.core.RoadToMax
 import com.killersparrow1.clashtrackers.core.RoadToMaxCalc
@@ -87,8 +85,6 @@ class RoadWidgetReceiver : AppWidgetProvider() {
 object RoadWidgetUpdater {
     /** Width (dp) from which the resource column is added. */
     private const val WIDE_DP = 200
-    /** Width (dp) from which the B.O.B column (time, Builder Gold, Builder Elixir still needed) is added too. */
-    private const val BOB_DP = 280
     private val lastDrawn = java.util.concurrent.ConcurrentHashMap<Int, Int>()
 
     fun ids(context: Context): IntArray =
@@ -112,21 +108,18 @@ object RoadWidgetUpdater {
             val builders = if (tag == null) 1 else
                 AppSettings(totalBuildersOverride = repo.getAccountSettings(tag).totalBuildersOverride).totalBuilders(export)
             val road = export?.let { RoadToMaxCalc.compute(data, it) }
-            // Nothing to show once B.O.B is unlocked, or without a Builder Base.
-            val bob = export?.let { BobPlanner.compute(data, it) }?.takeIf { !it.unlocked }
             val theme = repo.getWidgetTheme(id)
             val widthDp = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
             // The countdown alarms call this often; only send the widget when something it shows has changed.
-            val showBob = bob != null && widthDp >= BOB_DP
-            val signature = java.util.Objects.hash(road, theme, widthDp >= WIDE_DP, tag, name, builders, java.util.Locale.getDefault(), bob?.takeIf { showBob })
+            val signature = java.util.Objects.hash(road, theme, widthDp >= WIDE_DP, tag, name, builders, java.util.Locale.getDefault())
             if (!force && lastDrawn[id] == signature) continue
-            runCatching { manager.updateAppWidget(id, render(app, renderer, road, theme, widthDp >= WIDE_DP, name, builders, bob?.takeIf { showBob })) }
+            runCatching { manager.updateAppWidget(id, render(app, renderer, road, theme, widthDp >= WIDE_DP, name, builders)) }
                 .onSuccess { lastDrawn[id] = signature }
         }
         return ids.size
     }
 
-    private fun render(context: Context, renderer: WidgetRenderer, road: RoadToMax?, theme: String, wide: Boolean, name: String?, builders: Int, bob: BobPlan? = null): RemoteViews {
+    private fun render(context: Context, renderer: WidgetRenderer, road: RoadToMax?, theme: String, wide: Boolean, name: String?, builders: Int): RemoteViews {
         val ctx = LanguageManager.wrap(context)
         val t = renderer.palette(theme)
         val icons = WidgetIcons.get(context)
@@ -182,23 +175,8 @@ object RoadWidgetUpdater {
         } else {
             rv.setViewVisibility(R.id.col_res, View.GONE)
         }
-
-        // B.O.B (6th builder): upgrade time, Builder Gold and Builder Elixir still needed, from the same plan as the app's B.O.B card.
-        rv.removeAllViews(R.id.col_bob)
-        if (bob != null) {
-            rv.setViewVisibility(R.id.col_bob, View.VISIBLE)
-            rv.addView(R.id.col_bob, row(ctx.getString(R.string.road_widget_bob), duration(bob.remainingSeconds, day), BOBS_HUT, null))
-            rv.addView(R.id.col_bob, row(ctx.getString(R.string.resource_builder_gold), compact(bob.builderGold), BB_GOLD_MINE, R.drawable.road_gold))
-            rv.addView(R.id.col_bob, row(ctx.getString(R.string.resource_builder_elixir), compact(bob.builderElixir), BB_ELIXIR_COLLECTOR, R.drawable.road_elixir))
-        } else {
-            rv.setViewVisibility(R.id.col_bob, View.GONE)
-        }
         return rv
     }
-
-    private const val BOBS_HUT = 1000064
-    private const val BB_GOLD_MINE = 1000037
-    private const val BB_ELIXIR_COLLECTOR = 1000035
 
     private fun duration(seconds: Long, dayUnit: String): String {
         val days = seconds / 86_400

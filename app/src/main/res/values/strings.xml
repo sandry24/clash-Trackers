@@ -431,10 +431,6 @@
     <string name="bob_builder_gold">%1$s Builder Gold</string>
     <string name="bob_builder_elixir">%1$s Builder Elixir</string>
     <string name="bob_highest">Highest: %1$s</string>
-    <string name="road_widget_bob">B.O.B</string>
-    <string name="road_widget_bob_unlocked">Unlocked</string>
-    <string name="resource_builder_gold">Builder Gold</string>
-    <string name="resource_builder_elixir">Builder Elixir</string>
     <string name="bob_needs_bh">Needs Builder Hall %1$d</string>
     <string name="road_widget_name">Road to max</string>
     <string name="road_widget_description">Time and resources still needed to max your Town Hall</string>

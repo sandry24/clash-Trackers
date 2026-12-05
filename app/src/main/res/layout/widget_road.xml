@@ -53,15 +53,5 @@
             android:layout_weight="1"
             android:orientation="vertical"
             android:visibility="gone" />
-
-        <!-- B.O.B: shown on wide widgets until the 6th builder is unlocked. -->
-        <LinearLayout
-            android:id="@+id/col_bob"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginStart="6dp"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>
