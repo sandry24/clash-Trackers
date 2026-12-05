@@ -137,6 +137,18 @@ class WidgetTweaksTest {
         assertNull(heroes.needsBuilderHall)
     }
 
+    @Test fun bobTimesUseTheGoldPass() {
+        val owned = mapOf(4000106 to listOf(17), 1000044 to listOf(8))
+        val gp = GoldPassReduction(builderPercent = 20, researchPercent = 10)
+        val base = BobPlanner.compute(bobData, bobExport(owned))!!
+        val gold = BobPlanner.compute(bobData, bobExport(owned), gp)!!
+        fun secs(p: BobPlan, k: BobKind) = p.rows.first { it.kind == k }.seconds
+        assertEquals(3240L, secs(gold, BobKind.TROOP)) // 3600 s at -10% research
+        assertEquals(2880L, secs(gold, BobKind.DEFENCE)) // 3600 s at -20% builder
+        assertEquals(Math.round(2 * 86_400 * 0.8), secs(gold, BobKind.GEAR_UP)) // Cannon gear-up, 2 days at -20%
+        assertEquals(base.rows.first { it.kind == BobKind.TROOP }.cost, gold.rows.first { it.kind == BobKind.TROOP }.cost) // costs unchanged
+    }
+
     @Test fun bobTotalsSplitBuilderGoldAndBuilderElixir() {
         val plan = BobPlanner.compute(bobData, bobExport(mapOf(4000106 to listOf(17), 1000044 to listOf(8), 1000065 to listOf(4),
             28000003 to listOf(20), 28000005 to listOf(22))))!!

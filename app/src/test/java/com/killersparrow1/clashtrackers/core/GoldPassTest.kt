@@ -18,9 +18,11 @@ class GoldPassTest {
         assertEquals(85L, gp.reduce(100, JobCategory.LAB))
     }
 
-    @Test fun petsAndBuilderBaseAreNotReduced() {
-        val gp = GoldPassReduction(20, 20)
-        for (c in listOf(JobCategory.PET, JobCategory.BB_BUILDER, JobCategory.STAR_LAB)) assertEquals(1000L, gp.reduce(1000, c))
+    @Test fun builderBaseGetsTheBoostsButPetsDoNot() {
+        val gp = GoldPassReduction(builderPercent = 10, researchPercent = 20)
+        assertEquals(900L, gp.reduce(1000, JobCategory.BB_BUILDER))
+        assertEquals(800L, gp.reduce(1000, JobCategory.STAR_LAB))
+        assertEquals(1000L, gp.reduce(1000, JobCategory.PET))
     }
 
     @Test fun noGoldPassChangesNothing() {

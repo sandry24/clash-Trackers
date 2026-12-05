@@ -417,7 +417,7 @@
     <string name="bob_progress">%1$d of %2$d done</string>
     <string name="bob_next">Next: %1$s</string>
     <string name="bob_total">%1$s of upgrades left · %2$s Builder Gold · %3$s Builder Elixir · %4$s Gold</string>
-    <string name="bob_note">The list and the gear-up prices and times follow ClashClock\'s guide. Other times and costs come from the game data, without potions, helpers or the Gold Pass, so they are estimates.</string>
+    <string name="bob_note">The list and the gear-up prices and times follow ClashClock\'s guide. Other times and costs come from the game data with your Gold Pass time boost, without potions or helpers, so they are estimates.</string>
     <string name="bob_gear_up">%1$s gear-up</string>
     <string name="bob_troop">Any troop at level 18</string>
     <string name="bob_defence">A defence at level 9</string>

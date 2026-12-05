@@ -92,7 +92,7 @@ object Bedtime {
         PlanSlot.STAR_LAB -> setOf('S')
     }
 
-    /** Which Gold Pass reduction applies to a slot (none for pets and the Builder Base). */
+    /** Which Gold Pass reduction applies to a slot (see [GoldPassReduction.percentFor]). */
     fun category(slot: PlanSlot): JobCategory = when (slot) {
         PlanSlot.BUILDER -> JobCategory.BUILDER
         PlanSlot.LAB -> JobCategory.LAB

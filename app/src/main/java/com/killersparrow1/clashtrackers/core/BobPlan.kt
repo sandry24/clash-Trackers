@@ -86,16 +86,21 @@ object BobPlanner {
     private fun resourceOf(item: MaxItem?, fallback: Int): Int =
         item?.steps?.lastOrNull { it.resource == 4 || it.resource == 5 }?.resource ?: fallback
 
-    /** Null when the village has no Builder Base. */
-    fun compute(data: MaxData, export: VillageExport): BobPlan? {
+    /**
+     * Null when the village has no Builder Base. [goldPass] shortens the times: the builder boost for the gear-ups, the
+     * defence, the heroes and B.O.B Control, the research boost for the Star Laboratory troop.
+     */
+    fun compute(data: MaxData, export: VillageExport, goldPass: GoldPassReduction = GoldPassReduction.NONE): BobPlan? {
         val bh = Bedtime.builderHall(export) ?: return null
         fun owned(id: Int) = export.ownedLevels[id].orEmpty()
         fun gate(hall: Int) = hall.takeIf { it > bh }
         val rows = ArrayList<BobRow>()
+        fun builderTime(s: Long) = goldPass.reduce(s, JobCategory.BB_BUILDER)
+        fun labTime(s: Long) = goldPass.reduce(s, JobCategory.STAR_LAB)
 
         for ((id, gold, days) in GEAR_UPS) {
             val done = id in export.gearedUp
-            rows += BobRow(BobKind.GEAR_UP, id, done, if (done) 1 else 0, 1, if (done) 0 else days * 86_400, if (done) 0 else gold, resource = 0)
+            rows += BobRow(BobKind.GEAR_UP, id, done, if (done) 1 else 0, 1, if (done) 0 else goldPass.reduce(days * 86_400, JobCategory.BUILDER), if (done) 0 else gold, resource = 0)
         }
 
         // Any Star Laboratory troop at level 18: your highest troop (the quickest one when two are at the same level).
@@ -107,7 +112,7 @@ object BobPlanner {
         rows += if (bestTroop == null) BobRow(BobKind.TROOP, 0, false, 0, TROOP_LEVEL, resource = 5) else {
             val have = owned(bestTroop.key).max()
             val (s, c, h) = climb(data, bestTroop.value, have, TROOP_LEVEL)
-            BobRow(BobKind.TROOP, bestTroop.key, have >= TROOP_LEVEL, have, TROOP_LEVEL, s, c, resourceOf(bestTroop.value, 5), needsBuilderHall = gate(h))
+            BobRow(BobKind.TROOP, bestTroop.key, have >= TROOP_LEVEL, have, TROOP_LEVEL, labTime(s), c, resourceOf(bestTroop.value, 5), needsBuilderHall = gate(h))
         }
 
         // A Builder Base defence at level 9.
@@ -119,7 +124,7 @@ object BobPlanner {
         rows += if (bestDefence == null) BobRow(BobKind.DEFENCE, 0, false, 0, DEFENCE_LEVEL) else {
             val have = owned(bestDefence.key).max()
             val (s, c, h) = climb(data, bestDefence.value, have, DEFENCE_LEVEL)
-            BobRow(BobKind.DEFENCE, bestDefence.key, have >= DEFENCE_LEVEL, have, DEFENCE_LEVEL, s, c, resourceOf(bestDefence.value, 4), needsBuilderHall = gate(h))
+            BobRow(BobKind.DEFENCE, bestDefence.key, have >= DEFENCE_LEVEL, have, DEFENCE_LEVEL, builderTime(s), c, resourceOf(bestDefence.value, 4), needsBuilderHall = gate(h))
         }
 
         // Battle Machine + Battle Copter: try every split and keep the one that needs the least upgrade time.
@@ -137,7 +142,7 @@ object BobPlanner {
                 if (b > copterMax) continue
                 val (s1, c1, h1) = climb(data, machine, bm, a)
                 val (s2, c2, h2) = climb(data, copter, bc, b)
-                val row = BobRow(BobKind.HEROES, BATTLE_MACHINE, false, bm + bc, HERO_TOTAL, s1 + s2, c1 + c2, heroResource, needsBuilderHall = gate(maxOf(h1, h2)), machineTarget = a, copterTarget = b)
+                val row = BobRow(BobKind.HEROES, BATTLE_MACHINE, false, bm + bc, HERO_TOTAL, builderTime(s1 + s2), c1 + c2, heroResource, needsBuilderHall = gate(maxOf(h1, h2)), machineTarget = a, copterTarget = b)
                 if (best == null || row.seconds < best.seconds) best = row
             }
             best ?: BobRow(BobKind.HEROES, BATTLE_MACHINE, false, bm + bc, HERO_TOTAL, resource = heroResource)
@@ -148,7 +153,7 @@ object BobPlanner {
         val level = owned(BOB_CONTROL).maxOrNull() ?: 0
         rows += if (control == null) BobRow(BobKind.CONTROL, BOB_CONTROL, false, level, CONTROL_LEVEL) else {
             val (s, c, _) = climb(data, control, level, CONTROL_LEVEL)
-            BobRow(BobKind.CONTROL, BOB_CONTROL, level >= CONTROL_LEVEL, level, CONTROL_LEVEL, s, c, resourceOf(control, 4), needsBuilderHall = gate(CONTROL_BUILDER_HALL))
+            BobRow(BobKind.CONTROL, BOB_CONTROL, level >= CONTROL_LEVEL, level, CONTROL_LEVEL, builderTime(s), c, resourceOf(control, 4), needsBuilderHall = gate(CONTROL_BUILDER_HALL))
         }
         return BobPlan(export.hasBobsHut, bh, rows)
     }

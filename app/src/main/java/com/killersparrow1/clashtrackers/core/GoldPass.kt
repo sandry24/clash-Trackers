@@ -9,11 +9,14 @@ import java.time.ZoneOffset
  * the exported remaining time already has the reduction in it, so it is never applied to that again.
  */
 data class GoldPassReduction(val builderPercent: Int = 0, val researchPercent: Int = 0) {
-    /** Percent off for a job, 0 where the Gold Pass doesn't apply (pets, Builder Base). */
+    /**
+     * Percent off for a job: the builder boost for Home Village and Builder Base builders, the research boost for the
+     * Laboratory and the Star Laboratory; 0 for pets.
+     */
     fun percentFor(category: JobCategory): Int = when (category) {
-        JobCategory.BUILDER -> builderPercent
-        JobCategory.LAB -> researchPercent
-        else -> 0
+        JobCategory.BUILDER, JobCategory.BB_BUILDER -> builderPercent
+        JobCategory.LAB, JobCategory.STAR_LAB -> researchPercent
+        JobCategory.PET -> 0
     }
 
     /** [base] seconds with the reduction taken off: 10 days at 20% is 8 days. */

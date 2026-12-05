@@ -149,7 +149,10 @@ fun TimerDashboard(
     // re-measured while you scroll; the list leaves room for it in its own top padding.
     val hasBar = accounts.isNotEmpty()
     val bobContext = androidx.compose.ui.platform.LocalContext.current
-    val bobPlan = remember(export, MaxDataStore.version) { export?.let { com.killersparrow1.clashtrackers.core.BobPlanner.compute(MaxDataStore.get(bobContext), it) } }
+    val bobGoldPass = remember(model.accountTag, com.killersparrow1.clashtrackers.sync.GoldPassStore.version) {
+        com.killersparrow1.clashtrackers.sync.GoldPassStore.reduction(bobContext, model.accountTag)
+    }
+    val bobPlan = remember(export, MaxDataStore.version, bobGoldPass) { export?.let { com.killersparrow1.clashtrackers.core.BobPlanner.compute(MaxDataStore.get(bobContext), it, bobGoldPass) } }
     val barHide by androidx.compose.animation.core.animateFloatAsState(if (showFilters) 0f else 1f, label = "accountBarHide")
     Box(modifier.fillMaxSize().nestedScroll(scrollConnection)) {
       CompositionLocalProvider(LocalTopInset provides (LocalTopInset.current + if (hasBar) AccountBarHeight else 0.dp)) {
