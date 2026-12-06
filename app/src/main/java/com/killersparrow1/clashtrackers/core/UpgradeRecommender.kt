@@ -235,12 +235,11 @@ object UpgradeRecommender {
             fun awake(e: Entry, c: Copy) = sleep == null || !sleep.asleep(ends(e, c), zone)
             // 1. The longest catch-up that ends while you are awake (there are usually short ones that fit).
             // 2. Otherwise the usual pick: the longest upgrade, or one at least half as long that ends while awake.
-            // 3. Nothing ends while awake: the longest catch-up, else the longest upgrade (shown with "!").
+            // 3. Nothing ends while awake: the longest ordinary upgrade (shown with "!"); the catch-ups wait for a slot that fits.
             val normal = all.filter { it !in catchUp }.ifEmpty { all }
             val longest = normal.maxOf { (e, c) -> e.secs(c.level) }
             val (entry, copy) = catchUp.filter { (e, c) -> awake(e, c) }.maxByOrNull { (e, c) -> e.secs(c.level) }
                 ?: normal.filter { (e, c) -> awake(e, c) && e.secs(c.level) >= longest * BEDTIME_SLACK }.maxByOrNull { (e, c) -> e.secs(c.level) }
-                ?: catchUp.maxByOrNull { (e, c) -> e.secs(c.level) }
                 ?: normal.maxBy { (e, c) -> e.secs(c.level) }
             val secs = entry.secs(copy.level)
             val reason = PickReason(

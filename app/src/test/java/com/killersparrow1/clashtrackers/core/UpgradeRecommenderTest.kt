@@ -196,6 +196,18 @@ class UpgradeRecommenderTest {
         assertNull(b.reason.catchUpBest)
         // Without a bedtime the longest catch-up goes first.
         assertEquals(1000009, first(mapOf(1000009 to listOf(5, 1), cannon to listOf(4, 1)), null).itemId)
+        // Nothing ends while awake (Cannon 4 -> 5 takes 18 h here, ending at 02:00): the ordinary pick, not the catch-up.
+        val night = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "1000009":{"k":"b","c":"d","n":[0,2],"l":[[3600,1,0,1],[57600,1,0,1],[3600,1,0,1],[3600,1,0,1],[3600,1,0,1]]},
+                "$cannon":{"k":"b","c":"d","n":[0,2],"l":[[3600,1,0,1],[14400,1,0,1],[64800,1,0,1],[64800,1,0,1],[64800,1,0,1]]}
+            }}""",
+        )
+        val c = run(export(mapOf(1000009 to listOf(5, 1), cannon to listOf(4, 4))), builders = 1, now = now, sleep = sleep, d = night).picks.first()
+        assertEquals(cannon, c.itemId)
+        assertEquals(4, c.fromLevel)
+        assertTrue(c.finishesInBedtime)
+        assertNull(c.reason.catchUpBest)
     }
 
         @Test fun newHeroesGetTheirOwnTrackWithTheDefaultTarget() {
