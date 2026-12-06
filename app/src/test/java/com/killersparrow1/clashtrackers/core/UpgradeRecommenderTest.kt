@@ -307,4 +307,23 @@ class UpgradeRecommenderTest {
         assertEquals(slot.finish(late.startAt, late.seconds, joinAt = 2 * day), late.finishAt)
         assertTrue(late.finishAt > his.finishAt)
     }
+
+    @Test fun theApprenticeTakesTheQueenThenTheWardenThenTheHeroMostBehind() {
+        val warden = UpgradeRecommender.WARDEN
+        val d = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "$queen":{"k":"h","c":"a","n":null,"l":${levels(10, day)}},
+                "$warden":{"k":"h","c":"a","n":null,"l":${levels(10, day)}},
+                "$king":{"k":"h","c":"a","n":null,"l":${levels(20, day)}}
+            }}""",
+        )
+        fun hero(q: Int, w: Int, k: Int) = UpgradeRecommender.apprenticeHero(d, export(mapOf(queen to listOf(q), warden to listOf(w), king to listOf(k))))
+        // The King has far more left, but the Queen comes first while she is short of her target.
+        assertEquals(queen, hero(9, 5, 1))
+        // Queen done: the Warden, even with only a level to go.
+        assertEquals(warden, hero(10, 9, 1))
+        // Both done: the hero with the most time left.
+        assertEquals(king, hero(10, 10, 1))
+        assertNull(hero(10, 10, 20))
+    }
 }

@@ -181,16 +181,24 @@ object UpgradeRecommender {
         return (left - Math.round((1 - target(track)) * total)).coerceAtLeast(0)
     }
 
-    /** The unlocked hero with the most time left to its target: where the Apprentice stays. Null when every hero is there. */
-    private fun homeHero(entries: List<Entry>): Int? = entries
-        .filter { it.track.type == TrackType.HERO && it.copies.any { c -> c.level > 0 } }
-        .map { it.id to leftToTarget(it.track, listOf(it)) }
-        .filter { it.second > 0 }
-        .maxByOrNull { it.second }?.first
+    /** Heroes the Apprentice stays on first, in this order, while they are short of their target. */
+    val APPRENTICE_HEROES = listOf(QUEEN, WARDEN)
 
     /**
-     * The hero the Builder's Apprentice should stay on: the unlocked one with the most time left to its target (usually
-     * the Queen), since that chain normally sets the TH-ready date. Null when every hero has reached its target.
+     * Where the Apprentice stays: the first of [APPRENTICE_HEROES] still short of its target, else the unlocked hero with
+     * the most time left to its target. Null when every hero is there.
+     */
+    private fun homeHero(entries: List<Entry>): Int? {
+        val behind = entries
+            .filter { it.track.type == TrackType.HERO && it.copies.any { c -> c.level > 0 } }
+            .associate { it.id to leftToTarget(it.track, listOf(it)) }
+            .filterValues { it > 0 }
+        return APPRENTICE_HEROES.firstOrNull { it in behind } ?: behind.maxByOrNull { it.value }?.key
+    }
+
+    /**
+     * The hero the Builder's Apprentice should stay on: the Queen, then the Warden, while short of their target (their
+     * chains usually set the TH-ready date), then the hero with the most time left. Null when every hero is there.
      */
     fun apprenticeHero(data: MaxData, export: VillageExport, goldPass: GoldPassReduction = GoldPassReduction.NONE): Int? {
         val th = townHall(data, export) ?: return null
