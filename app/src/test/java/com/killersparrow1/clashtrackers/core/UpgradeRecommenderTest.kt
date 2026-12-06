@@ -144,7 +144,22 @@ class UpgradeRecommenderTest {
         assertEquals(now + 4 * 3600L, run(e, builders = 1, now = now).picks.first().startAt)
     }
 
-    @Test fun newHeroesGetTheirOwnTrackWithTheDefaultTarget() {
+    @Test fun theApprenticeGoesWithTheBuilderHeIsOn() {
+        // Two builders: one free now, one on a Cannon (with the Apprentice) until tomorrow.
+        val job = Job(JobCategory.BUILDER, JobSource.BUILDING, cannon, 2, remainingAtT0 = day, helperLinked = true)
+        val e = export(baseLevels + (cannon to listOf(3, 2)), listOf(job), mapOf(cannon to listOf(2)))
+        val slot = ApprenticeSlot(freeAt = day, savingSec = 6 * 3600L, sessionAt = 3600L, period = 23 * 3600L)
+        val picks = UpgradeRecommender.compute(data, e, 2, 0, { e.timestamp + it.remainingAtT0 }, apprentice = slot)!!.picks
+        assertFalse(picks[0].withApprentice)
+        assertEquals(0L, picks[0].startAt)
+        val his = picks.first { it.withApprentice }
+        assertEquals(day, his.startAt)
+        // A session lands inside his upgrade (at 24 h, then every 23 h), so it ends earlier.
+        assertEquals(slot.finish(day, his.seconds), his.finishAt)
+        assertTrue(his.finishAt < his.startAt + his.seconds)
+    }
+
+        @Test fun newHeroesGetTheirOwnTrackWithTheDefaultTarget() {
         val d = MaxData.fromJson(
             """{"maxTh":1,"items":{"$queen":{"k":"h","c":"a","n":null,"l":${levels(10, day)}},"28000099":{"k":"h","c":"a","n":null,"l":${levels(10, day)}}}}""",
         )

@@ -451,6 +451,11 @@
     <string name="next_reason_critical">Longest hero chain, sets the TH-ready date</string>
     <string name="next_reason_filler">All tracks on schedule, keeps a builder busy</string>
     <string name="next_nothing">Nothing left to upgrade at this Town Hall</string>
+    <string name="next_pick_apprentice">Apprentice</string>
+    <string name="next_apprentice_on">Apprentice: on %1$s until %2$s</string>
+    <string name="next_apprentice_wait">Apprentice ready %1$s → %2$s</string>
+    <string name="next_apprentice_ready">Apprentice ready now → %1$s</string>
+    <string name="next_apprentice_next_upgrade">the next upgrade you start</string>
     <string name="next_track_heroes">Heroes</string>
     <string name="next_track_offense">Offense</string>
     <string name="next_track_storages">Storages</string>

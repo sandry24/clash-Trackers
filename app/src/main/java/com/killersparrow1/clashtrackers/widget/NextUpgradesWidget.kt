@@ -15,6 +15,12 @@ import android.view.View
 import android.widget.RemoteViews
 import com.killersparrow1.clashtrackers.R
 import com.killersparrow1.clashtrackers.core.AppSettings
+import com.killersparrow1.clashtrackers.core.ApprenticeMode
+import com.killersparrow1.clashtrackers.core.ApprenticePlanner
+import com.killersparrow1.clashtrackers.core.ApprenticeSlot
+import com.killersparrow1.clashtrackers.core.ApprenticeStatus
+import com.killersparrow1.clashtrackers.core.HelperLinks
+import com.killersparrow1.clashtrackers.core.Job
 import com.killersparrow1.clashtrackers.core.FinishLabel
 import com.killersparrow1.clashtrackers.core.Recommendation
 import com.killersparrow1.clashtrackers.core.TimerEngine
@@ -26,6 +32,7 @@ import com.killersparrow1.clashtrackers.data.MaxDataStore
 import com.killersparrow1.clashtrackers.data.Names
 import com.killersparrow1.clashtrackers.data.StateRepository
 import com.killersparrow1.clashtrackers.locale.LanguageManager
+import com.killersparrow1.clashtrackers.sync.ApprenticePlanStore
 import com.killersparrow1.clashtrackers.sync.GoldPassStore
 import com.killersparrow1.clashtrackers.sync.SleepStore
 import java.time.Instant
@@ -83,36 +90,54 @@ object NextUpgradesUpdater {
         val sleep = SleepStore.get(app)
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis() / 1000
-        val engine = TimerEngine()
         for (id in ids) {
             val tag = repo.getWidgetAccount(id) ?: fallback
             val name = accounts.firstOrNull { it.tag == tag }?.displayName
             val state = tag?.let { repo.getAccountState(it) }
             val export = state?.export
-            val builders = if (tag == null) 1 else
-                AppSettings(totalBuildersOverride = repo.getAccountSettings(tag).totalBuildersOverride).totalBuilders(export)
-            val rec = if (state != null && export != null) runCatching {
-                UpgradeRecommender.compute(
-                    data, export, builders, now,
-                    jobFinish = { engine.finishTime(it, export, state.links, state.boosts, state.activeBoosts.modifiers, state.eventSettings.events) },
-                    goldPass = GoldPassStore.reduction(app, tag), sleep = sleep, zone = zone,
+            val acct = tag?.let { repo.getAccountSettings(it) }
+            val builders = if (acct == null) 1 else AppSettings(totalBuildersOverride = acct.totalBuildersOverride).totalBuilders(export)
+            val engine = TimerEngine(acct?.boosts ?: com.killersparrow1.clashtrackers.core.BoostSettings())
+            var apprentice: ApprenticeStatus? = null
+            val rec = if (tag != null && state != null && export != null) runCatching {
+                fun finishWith(links: HelperLinks): (Job) -> Long =
+                    { engine.finishTime(it, export, links, state.boosts, state.activeBoosts.modifiers, state.eventSettings.events) }
+                // Where the Apprentice is, or the upgrade he is meant for (remembered until he is assigned).
+                val idle = (builders - export.regularBuilderJobs.count { finishWith(state.links)(it) > now }).coerceAtLeast(0)
+                val (status, memory) = ApprenticePlanner.resolve(
+                    export, state.links.apprenticeJobKey, ApprenticePlanStore.get(app, tag), now, finishWith(state.links), idle,
+                    engine.settings.apprenticeSavingSecOverride,
                 )
+                apprentice = status
+                // The upgrade meant for him gets his sessions from when he is ready, like an assigned one.
+                val links = status?.job?.let { state.links.copy(apprenticeJobKey = it.key) } ?: state.links
+                val jobFinish = finishWith(links)
+                val slot = status?.let { st ->
+                    ApprenticeSlot(st.job?.let(jobFinish), st.savingSec, st.sessionAt, engine.settings.helperPeriodSec)
+                }
+                val result = UpgradeRecommender.compute(
+                    data, export, builders, now, jobFinish,
+                    goldPass = GoldPassStore.reduction(app, tag), sleep = sleep, zone = zone, apprentice = slot,
+                )
+                ApprenticePlanStore.set(app, tag, ApprenticePlanner.remember(memory, result?.picks?.firstOrNull { it.withApprentice }, export.builderJobs))
+                result
             }.getOrNull() else null
             val theme = repo.getWidgetTheme(id)
             // Only send the widget when something it shows has changed (times to the minute).
             val signature = java.util.Objects.hash(
-                rec?.picks?.map { listOf(it.itemId, it.fromLevel, it.startAt / 60, it.finishesInBedtime, it.reason) },
+                rec?.picks?.map { listOf(it.itemId, it.fromLevel, it.startAt / 60, it.finishAt / 60, it.finishesInBedtime, it.reason, it.withApprentice) },
+                apprentice?.let { listOf(it.mode, it.job?.key, it.readyAt / 60) },
                 rec?.thReadyAt?.div(3600), rec?.tracks?.map { (it.done * 100).roundToInt() },
                 theme, tag, name, java.util.Locale.getDefault(), now / 86_400,
             )
             if (!force && lastDrawn[id] == signature) continue
-            runCatching { manager.updateAppWidget(id, render(app, renderer, rec, theme, name, now, zone)) }
+            runCatching { manager.updateAppWidget(id, render(app, renderer, rec, apprentice, theme, name, now, zone)) }
                 .onSuccess { lastDrawn[id] = signature }
         }
         return ids.size
     }
 
-    private fun render(context: Context, renderer: WidgetRenderer, rec: Recommendation?, theme: String, name: String?, now: Long, zone: ZoneId): RemoteViews {
+    private fun render(context: Context, renderer: WidgetRenderer, rec: Recommendation?, apprentice: ApprenticeStatus?, theme: String, name: String?, now: Long, zone: ZoneId): RemoteViews {
         val ctx = LanguageManager.wrap(context)
         val t = renderer.palette(theme)
         val rv = RemoteViews(context.packageName, R.layout.widget_next)
@@ -121,6 +146,8 @@ object NextUpgradesUpdater {
         rv.setTextColor(R.id.ready, t.sub)
         rv.setTextColor(R.id.empty, t.text)
         rv.setTextColor(R.id.footer, t.sub)
+        rv.setTextColor(R.id.apprentice, t.gold)
+        rv.setViewVisibility(R.id.apprentice, View.GONE)
         rv.setTextViewText(R.id.who, listOfNotNull(name, ctx.getString(R.string.next_widget_title)).joinToString(" · "))
         rv.removeAllViews(R.id.body)
 
@@ -170,7 +197,7 @@ object NextUpgradesUpdater {
                 )
                 r.setTextColor(R.id.title, t.text)
                 val ends = finish(pick, now, zone, locale, use24h, t.error)
-                val length = units.format(pick.seconds)
+                val length = if (pick.withApprentice) "${units.format(pick.seconds)} · ${ctx.getString(R.string.next_pick_apprentice)}" else units.format(pick.seconds)
                 val detail = if (pick.startAt > now + 60)
                     expand(ctx.getString(R.string.next_pick_starts, length, FinishLabel.text(pick.startAt, now, zone, locale, use24h), "\u0000"), ends)
                 else expand(ctx.getString(R.string.next_pick_ends, length, "\u0000"), ends)
@@ -195,9 +222,38 @@ object NextUpgradesUpdater {
             val s = rec.tracks.firstOrNull { it.id.type == type && it.total > 0 } ?: continue
             parts += "${trackLabel(ctx, s.id, names)} ${(s.done * 100).toInt()}%"
         }
+        apprenticeLine(ctx, apprentice, rec, names, now, zone, locale, use24h)?.let {
+            rv.setViewVisibility(R.id.apprentice, View.VISIBLE)
+            rv.setTextViewText(R.id.apprentice, it)
+        }
         rv.setViewVisibility(R.id.footer, if (parts.isEmpty()) View.GONE else View.VISIBLE)
         rv.setTextViewText(R.id.footer, parts.joinToString(" · "))
         return rv
+    }
+
+    /**
+     * Where the Apprentice is or should go: on an upgrade, or (unassigned) the upgrade meant for him and when he is ready.
+     * Before that upgrade is started, it is the pick with the Apprentice badge.
+     */
+    private fun apprenticeLine(
+        ctx: Context, st: ApprenticeStatus?, rec: Recommendation, names: com.killersparrow1.clashtrackers.core.NameMap,
+        now: Long, zone: ZoneId, locale: java.util.Locale, use24h: Boolean,
+    ): String? {
+        st ?: return null
+        val job = st.job
+        val pick = rec.picks.firstOrNull { it.withApprentice }
+        fun jobName(j: Job) = ctx.getString(R.string.next_pick_title, names.name(j.dataId), j.currentLevel, j.targetLevel)
+        val target = when {
+            job != null -> jobName(job)
+            pick != null -> if (pick.fromLevel == 0) ctx.getString(R.string.next_pick_new, names.name(pick.itemId))
+                else ctx.getString(R.string.next_pick_title, names.name(pick.itemId), pick.fromLevel, pick.toLevel)
+            else -> ctx.getString(R.string.next_apprentice_next_upgrade)
+        }
+        return when (st.mode) {
+            ApprenticeMode.ASSIGNED -> ctx.getString(R.string.next_apprentice_on, target, FinishLabel.text(st.jobEndsAt ?: now, now, zone, locale, use24h))
+            ApprenticeMode.WAITING -> ctx.getString(R.string.next_apprentice_wait, FinishLabel.text(st.readyAt, now, zone, locale, use24h), target)
+            ApprenticeMode.READY -> ctx.getString(R.string.next_apprentice_ready, target)
+        }
     }
 
     private class Units(val d: String, val h: String, val m: String) {

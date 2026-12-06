@@ -50,6 +50,8 @@ data class UpgradePick(
     val finishAt: Long,
     val finishesInBedtime: Boolean,
     val reason: PickReason,
+    /** The Builder's Apprentice goes on this one for its whole run ([finishAt] includes his sessions). */
+    val withApprentice: Boolean = false,
 )
 
 data class Recommendation(
@@ -137,6 +139,8 @@ object UpgradeRecommender {
         sleep: SleepWindow? = null,
         zone: ZoneId = ZoneId.systemDefault(),
         count: Int = 3,
+        /** Where the Apprentice goes next: the pick on the builder that frees at [ApprenticeSlot.freeAt] carries him. */
+        apprentice: ApprenticeSlot? = null,
     ): Recommendation? {
         val th = export.townHallLevel?.coerceIn(1, data.maxTownHall.coerceAtLeast(1)) ?: return null
         if (data.items.isEmpty() || export.ownedLevels.isEmpty()) return null
@@ -188,14 +192,20 @@ object UpgradeRecommender {
         val running = export.regularBuilderJobs.map { it to jobFinish(it) }.sortedBy { it.second }
         val idle = (workers - running.size).coerceAtLeast(0)
         // When each builder is next free; a pick's builder comes back when the pick finishes.
-        val free = (List(idle) { now } + running.map { maxOf(it.second, now) }).sorted().toMutableList()
+        // Each entry: free time, and whether the Apprentice comes with that builder.
+        val free = (List(idle) { now to false } + running.map { maxOf(it.second, now) to false }).sortedBy { it.first }.toMutableList()
+        if (apprentice != null && free.isNotEmpty()) {
+            val at = apprentice.freeAt?.let { f -> free.indices.minBy { kotlin.math.abs(free[it].first - maxOf(f, now)) } } ?: 0
+            free[at] = free[at].first to true
+        }
 
         val picks = mutableListOf<UpgradePick>()
         val pickedTracks = mutableListOf<Pair<TrackId, Long>>()
         for (i in 0 until count) {
             if (free.isEmpty()) break
             // A builder that frees up while you sleep gets its next upgrade when you wake up.
-            val startAt = free.removeAt(0).let { sleep?.nextAwake(it, zone) ?: it }
+            val (freeAt, withApprentice) = free.removeAt(0)
+            val startAt = sleep?.nextAwake(freeAt, zone) ?: freeAt
             // Builders still busy on each track when this pick starts.
             val active = running.filter { it.second > startAt }.mapNotNull { itemTrack[it.first.dataId] } +
                 pickedTracks.filter { it.second > startAt }.map { it.first }
@@ -215,7 +225,8 @@ object UpgradeRecommender {
             val list = byTrack.getValue(track)
             val cands = candidates(list)
             val longest = cands.maxOf { (e, c) -> e.secs(c.level) }
-            fun ends(e: Entry, c: Copy) = startAt + e.secs(c.level)
+            fun ends(e: Entry, c: Copy) =
+                if (withApprentice && apprentice != null) apprentice.finish(startAt, e.secs(c.level)) else startAt + e.secs(c.level)
             fun awake(e: Entry, c: Copy) = sleep == null || !sleep.asleep(ends(e, c), zone)
             val (entry, copy) = cands.filter { (e, c) -> awake(e, c) && e.secs(c.level) >= longest * BEDTIME_SLACK }.maxByOrNull { (e, c) -> e.secs(c.level) }
                 ?: cands.maxBy { (e, c) -> e.secs(c.level) }
@@ -224,13 +235,15 @@ object UpgradeRecommender {
                 track, ideal(track, left0.getValue(track)), active.count { it == track },
                 critical = track.type == TrackType.HERO && left0.getValue(track) > 0 && left0.getValue(track) >= clock, filler = filler,
             )
-            picks += UpgradePick(entry.id, copy.level, copy.level + 1, secs, startAt, startAt + secs, !awake(entry, copy), reason)
+            val finishAt = ends(entry, copy)
+            picks += UpgradePick(entry.id, copy.level, copy.level + 1, secs, startAt, finishAt, !awake(entry, copy), reason, withApprentice)
             // The picked copy counts as done for the next picks, like a running upgrade.
             entry.copies[entry.copies.indexOf(copy)] = Copy(copy.level + 1, true)
             if (track.type == TrackType.HERO) entry.copies.forEach { it.busy = true }
-            pickedTracks += track to startAt + secs
-            free += startAt + secs
-            free.sort()
+            pickedTracks += track to finishAt
+            // He stays with this builder's upgrade, so he comes back with the builder.
+            free += finishAt to withApprentice
+            free.sortBy { it.first }
         }
         return Recommendation(th, picks, now + clock, clock <= 0, statuses, workers)
     }

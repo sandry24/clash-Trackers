@@ -1,0 +1,105 @@
+package com.killersparrow1.clashtrackers.core
+
+/**
+ * What the Next upgrades widget remembers about the Builder's Apprentice between refreshes (one per account).
+ * The export only says where he works right now; after his upgrade finishes he is unassigned until his cooldown ends,
+ * so the upgrade he is meant for has to be remembered or the widget would hand him to another builder.
+ */
+data class ApprenticeMemory(
+    /** The pick last shown with the Apprentice badge: its item and the level it goes to. */
+    val pickItem: Int? = null,
+    val pickLevel: Int? = null,
+    /** Builder job keys running when that pick was shown: only an upgrade started after that can be it. */
+    val knownJobs: Set<String> = emptySet(),
+    /** The running upgrade he is meant for, kept until he is assigned (to anything) or it finishes. */
+    val targetKey: String? = null,
+)
+
+enum class ApprenticeMode {
+    /** Working on [ApprenticeStatus.job] (auto-assigned, from the export, or linked in the app). */
+    ASSIGNED,
+    /** Not assigned and still on cooldown until [ApprenticeStatus.readyAt]. */
+    WAITING,
+    /** Not assigned and available now. */
+    READY,
+}
+
+data class ApprenticeStatus(
+    val mode: ApprenticeMode,
+    /** ASSIGNED: the upgrade he works on. Otherwise the upgrade he is meant for, or null when it is not started yet. */
+    val job: Job?,
+    /** When he can next be assigned (now or later). */
+    val readyAt: Long,
+    /** Seconds saved per session (his level in hours). */
+    val savingSec: Long,
+    /** When [job] finishes (with his sessions when he is on it). */
+    val jobEndsAt: Long? = null,
+    /** One of his session start times (the end of the cooldown in the export). */
+    val sessionAt: Long = readyAt,
+)
+
+/** Where the Apprentice goes when his builder frees up, for [UpgradeRecommender]. */
+data class ApprenticeSlot(
+    /** When the builder carrying him frees up; null = he goes with the first pick. */
+    val freeAt: Long?,
+    val savingSec: Long,
+    /** One of his session start times; sessions repeat every [period]. */
+    val sessionAt: Long,
+    val period: Long,
+) {
+    /** When an upgrade of [seconds] started at [startAt] finishes with him on it the whole time. */
+    fun finish(startAt: Long, seconds: Long): Long {
+        if (savingSec <= 0 || period <= 0) return startAt + seconds
+        var s = sessionAt
+        if (s < startAt) s += ((startAt - s + period - 1) / period) * period
+        var end = startAt + seconds
+        while (s < end) {
+            end = maxOf(end - savingSec, s)
+            s += period
+        }
+        return end
+    }
+}
+
+object ApprenticePlanner {
+    /**
+     * Works out where the Apprentice stands and updates [memory].
+     * [linkKey]: the builder job he is linked to (export or in-app link). [jobFinish] gives a job's finish time.
+     * [idleBuilders]: builders free right now; when there are none and nothing was planned for him, he is pointed at the
+     * running upgrade with the most time left instead of waiting for a builder.
+     */
+    fun resolve(
+        export: VillageExport,
+        linkKey: String?,
+        memory: ApprenticeMemory,
+        now: Long,
+        jobFinish: (Job) -> Long,
+        idleBuilders: Int,
+        savingOverride: Long? = null,
+    ): Pair<ApprenticeStatus?, ApprenticeMemory> {
+        val helper = export.helper(GameIds.HELPER_BUILDERS_APPRENTICE) ?: return null to ApprenticeMemory()
+        val saving = savingOverride ?: (helper.level * 3600L)
+        val sessionAt = export.timestamp + helper.cooldown
+        val readyAt = maxOf(sessionAt, now)
+        val running = export.builderJobs.filter { !it.isGoblin && jobFinish(it) > now }
+
+        running.firstOrNull { it.key == linkKey }?.let { job ->
+            return ApprenticeStatus(ApprenticeMode.ASSIGNED, job, readyAt, saving, jobFinish(job), sessionAt) to memory.copy(targetKey = null)
+        }
+        val mode = if (readyAt <= now) ApprenticeMode.READY else ApprenticeMode.WAITING
+        var target = memory.targetKey?.let { key -> running.firstOrNull { it.key == key } }
+        if (target == null && memory.pickItem != null) {
+            target = running.filter { it.key !in memory.knownJobs && it.dataId == memory.pickItem && it.targetLevel == memory.pickLevel }
+                .maxByOrNull { jobFinish(it) }
+        }
+        if (target == null && mode == ApprenticeMode.READY && idleBuilders == 0) target = running.maxByOrNull { jobFinish(it) }
+        return ApprenticeStatus(mode, target, readyAt, saving, target?.let(jobFinish), sessionAt) to memory.copy(targetKey = target?.key)
+    }
+
+    /** The memory after showing [pick] with the Apprentice badge while [jobs] are running. */
+    fun remember(memory: ApprenticeMemory, pick: UpgradePick?, jobs: List<Job>): ApprenticeMemory {
+        if (pick == null) return memory
+        if (memory.pickItem == pick.itemId && memory.pickLevel == pick.toLevel) return memory
+        return memory.copy(pickItem = pick.itemId, pickLevel = pick.toLevel, knownJobs = jobs.map { it.key }.toSet())
+    }
+}
