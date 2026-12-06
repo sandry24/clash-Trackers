@@ -37,6 +37,8 @@ data class PickReason(
     val critical: Boolean = false,
     /** Every track is on schedule (or at its target): this one just keeps a builder busy. */
     val filler: Boolean = false,
+    /** A copy far behind the others of its kind (below half the best one's level, which is this): it goes first. */
+    val catchUpBest: Int? = null,
 )
 
 data class UpgradePick(
@@ -223,7 +225,12 @@ object UpgradeRecommender {
                 filler = true
             }
             val list = byTrack.getValue(track)
-            val cands = candidates(list)
+            // Copies far behind their siblings (a new X-Bow at 1 next to ones at 5) go first, however short:
+            // the time-weighted target would otherwise be reached without them.
+            fun best(e: Entry) = e.copies.maxOf { it.level }
+            val all = candidates(list)
+            val catchUp = all.filter { (e, c) -> c.level * 2 < best(e) }
+            val cands = catchUp.ifEmpty { all }
             val longest = cands.maxOf { (e, c) -> e.secs(c.level) }
             fun ends(e: Entry, c: Copy) =
                 if (withApprentice && apprentice != null) apprentice.finish(startAt, e.secs(c.level)) else startAt + e.secs(c.level)
@@ -234,6 +241,7 @@ object UpgradeRecommender {
             val reason = PickReason(
                 track, ideal(track, left0.getValue(track)), active.count { it == track },
                 critical = track.type == TrackType.HERO && left0.getValue(track) > 0 && left0.getValue(track) >= clock, filler = filler,
+                catchUpBest = if (catchUp.isNotEmpty()) best(entry) else null,
             )
             val finishAt = ends(entry, copy)
             picks += UpgradePick(entry.id, copy.level, copy.level + 1, secs, startAt, finishAt, !awake(entry, copy), reason, withApprentice)

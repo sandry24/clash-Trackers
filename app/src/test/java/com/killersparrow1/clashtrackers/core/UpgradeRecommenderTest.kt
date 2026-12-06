@@ -159,7 +159,19 @@ class UpgradeRecommenderTest {
         assertTrue(his.finishAt < his.startAt + his.seconds)
     }
 
-        @Test fun newHeroesGetTheirOwnTrackWithTheDefaultTarget() {
+        @Test fun aCopyFarBehindItsSiblingsGoesFirst() {
+        // Only defenses are behind. The Cannon at 1 is below half of the one at 4, so it goes before it.
+        val owned = mapOf(queen to listOf(10), king to listOf(10), cannon to listOf(4, 1), armyCamp to listOf(5), goldMine to listOf(3))
+        val picks = run(export(owned)).picks
+        assertEquals(cannon, picks[0].itemId)
+        assertEquals(1, picks[0].fromLevel)
+        assertEquals(4, picks[0].reason.catchUpBest)
+        // Once it is upgrading, the one at 4 is an ordinary pick.
+        val next = picks.first { it.itemId == cannon && it.fromLevel == 4 }
+        assertNull(next.reason.catchUpBest)
+    }
+
+    @Test fun newHeroesGetTheirOwnTrackWithTheDefaultTarget() {
         val d = MaxData.fromJson(
             """{"maxTh":1,"items":{"$queen":{"k":"h","c":"a","n":null,"l":${levels(10, day)}},"28000099":{"k":"h","c":"a","n":null,"l":${levels(10, day)}}}}""",
         )

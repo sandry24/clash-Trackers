@@ -291,6 +291,7 @@ object NextUpgradesUpdater {
 
     private fun reason(ctx: Context, pick: UpgradePick, rec: Recommendation, names: com.killersparrow1.clashtrackers.core.NameMap): String {
         val r = pick.reason
+        r.catchUpBest?.let { return ctx.getString(R.string.next_reason_catchup, names.name(pick.itemId), it) }
         if (r.filler) return ctx.getString(R.string.next_reason_filler)
         if (r.critical) return ctx.getString(R.string.next_reason_critical)
         val label = trackLabel(ctx, r.track, names)
