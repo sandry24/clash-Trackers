@@ -112,7 +112,7 @@ class ApprenticePlanTest {
     @Test fun joiningLaterOnlyCountsSessionsFromThen() {
         val slot = ApprenticeSlot(freeAt = null, savingSec = 6 * hour, sessionAt = hour, period = 23 * hour)
         // Sessions at 1, 24, 47, 70 and 93 h: joining at 30 h skips the first two.
-        assertEquals(slot.finish(0, 120 * hour, joinAt = 30 * hour), ApprenticeSlot(null, 6 * hour, 47 * hour, 23 * hour).finish(30 * hour, 90 * hour))
+        assertEquals(slot.finish(0, 120 * hour, joinAt = 30 * hour), ApprenticeSlot(null, 6 * hour, 30 * hour, 23 * hour).finish(30 * hour, 90 * hour))
         assertTrue(slot.finish(0, 120 * hour, joinAt = 30 * hour) > slot.finish(0, 120 * hour))
     }
 }

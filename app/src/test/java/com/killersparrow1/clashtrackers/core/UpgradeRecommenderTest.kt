@@ -304,7 +304,7 @@ class UpgradeRecommenderTest {
         // While he is busy on another upgrade until tomorrow, the Queen's level only gets his sessions from then.
         val busy = UpgradeRecommender.compute(data, e, 2, 0, { e.timestamp + it.remainingAtT0 }, apprentice = slot.copy(freeAt = 2 * day))!!
         val late = busy.picks.single { it.withApprentice }
-        assertEquals(slot.finish(late.startAt, late.seconds, joinAt = 2 * day), late.finishAt)
+        assertEquals(slot.copy(freeAt = 2 * day).finish(late.startAt, late.seconds, joinAt = 2 * day), late.finishAt)
         assertTrue(late.finishAt > his.finishAt)
     }
 
@@ -381,5 +381,74 @@ class UpgradeRecommenderTest {
         val defs = UpgradeRecommender.TARGETS + (TrackType.DEFENSES to 1.0)
         assertTrue(plan(PlanConfig(targets = defs, catchUp = false), builders = 5).picks.none { it.reason.catchUpBest != null })
         assertTrue(plan(PlanConfig(targets = defs), builders = 5).picks.any { it.reason.catchUpBest != null })
+    }
+
+    @Test fun runningUpgradesStillCountInTheDate() {
+        // The Queen is levelling 5 -> 6 with 3 days left; 4 more days after that. Her chain is 7 days, not 4.
+        val job = Job(JobCategory.BUILDER, JobSource.HERO, queen, 5, remainingAtT0 = 3 * day, helperLinked = false)
+        val rec = run(export(baseLevels + (queen to listOf(6)), listOf(job), mapOf(queen to listOf(5))), builders = 3)
+        assertEquals(7 * day, rec.thReadyAt)
+        assertTrue(rec.tracks.single { it.id.heroId == queen }.done < 1.0)
+        // Everything at target once the Queen's last level is done: not ready until it is.
+        val last = Job(JobCategory.BUILDER, JobSource.HERO, queen, 9, remainingAtT0 = 2 * day, helperLinked = false)
+        val owned = mapOf(queen to listOf(10), king to listOf(8), cannon to listOf(5, 4), armyCamp to listOf(5), goldMine to listOf(1))
+        val almost = run(export(owned, listOf(last), mapOf(queen to listOf(9))))
+        assertFalse(almost.ready)
+        assertEquals(2 * day, almost.thReadyAt)
+        // A running upgrade the track does not need (already past its target without it) does not hold the date.
+        val extra = Job(JobCategory.BUILDER, JobSource.BUILDING, cannon, 4, remainingAtT0 = 2 * day, helperLinked = false)
+        assertTrue(run(export(owned + (queen to listOf(10)), listOf(extra), mapOf(cannon to listOf(4)))).ready)
+    }
+
+    @Test fun theHeroHallGoesFirstLikeTheLab() {
+        val lab = 1000007
+        val hall = 1000071
+        val d = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "$lab":{"k":"b","c":"a","n":null,"l":${levels(5, day / 2)}},
+                "$hall":{"k":"b","c":"a","n":null,"l":${levels(5, day / 2)}},
+                "$queen":{"k":"h","c":"a","n":null,"l":${levels(10, day)}},
+                "$armyCamp":{"k":"b","c":"a","n":null,"l":${levels(5, 2 * day)}}
+            }}""",
+        )
+        val e = export(mapOf(lab to listOf(2), hall to listOf(2), queen to listOf(5), armyCamp to listOf(2)))
+        val rec = run(e, builders = 3, d = d)
+        assertEquals(listOf(lab, hall, queen), rec.picks.map { it.itemId })
+        assertEquals(PickPriority.HERO_HALL, rec.picks[1].reason.priority)
+        // Switched off in the Upgrades tab: both are ordinary offense.
+        val off = UpgradeRecommender.compute(d, e, 3, 0, { e.timestamp + it.remainingAtT0 }, config = PlanConfig(labFirst = false))!!
+        assertTrue(off.picks.none { it.reason.priority == PickPriority.LAB || it.reason.priority == PickPriority.HERO_HALL })
+    }
+
+    @Test fun offenseThatWouldEndAtNightMakesWayForATrackThatEndsWhileAwake() {
+        // Army Camp: next level 16 h, from 08:00 it ends at midnight. Cannon (behind its 50%): 4 h, ends at 12:00.
+        val d = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "$armyCamp":{"k":"b","c":"a","n":null,"l":[[3600,1,0,1],[57600,1,0,1],[57600,1,0,1]]},
+                "$cannon":{"k":"b","c":"d","n":null,"l":[[14400,1,0,1],[14400,1,0,1],[14400,1,0,1],[14400,1,0,1]]}
+            }}""",
+        )
+        val now = LocalDateTime.of(2026, 11, 14, 8, 0).toEpochSecond(utc)
+        val e = VillageExport("#T", now, 1, 1, helpers = emptyList(), jobs = emptyList(), ownedLevels = mapOf(armyCamp to listOf(1), cannon to listOf(1)))
+        val sleep = SleepWindow(23 * 60, 7 * 60)
+        val first = run(e, builders = 1, now = now, sleep = sleep, d = d).picks.first()
+        assertEquals(cannon, first.itemId)
+        assertEquals(TrackId(TrackType.OFFENSE), first.reason.awakeInsteadOf)
+        assertNull(first.reason.priority)
+        // Without a bedtime, offense first as before.
+        val plain = run(e, builders = 1, now = now, d = d).picks.first()
+        assertEquals(armyCamp, plain.itemId)
+        assertEquals(PickPriority.OFFENSE, plain.reason.priority)
+    }
+
+    @Test fun aReadyApprenticeWorksAsSoonAsHeIsAssigned() {
+        val hour = 3600L
+        // Ready since 10:00, put on an upgrade at 14:00: his first session is at 14:00, not 23 h after 10:00.
+        val ready = ApprenticeSlot(freeAt = null, savingSec = 6 * hour, sessionAt = 10 * hour, period = 23 * hour)
+        assertEquals(28 * hour, ready.finish(14 * hour, 20 * hour))
+        // On another upgrade until 20:00: his cooldown runs on from his last session there (10:00), so 33:00.
+        val busy = ApprenticeSlot(freeAt = 20 * hour, savingSec = 6 * hour, sessionAt = 10 * hour, period = 23 * hour)
+        assertEquals(33 * hour, busy.firstSession(20 * hour))
+        assertEquals(44 * hour, busy.finish(20 * hour, 30 * hour, joinAt = 20 * hour))
     }
 }

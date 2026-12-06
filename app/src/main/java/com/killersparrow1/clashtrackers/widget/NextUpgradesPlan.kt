@@ -59,7 +59,7 @@ object NextUpgradesPlan {
         // The upgrade meant for him gets his sessions from when he is ready, like an assigned one.
         val links = status?.job?.let { state.links.copy(apprenticeJobKey = it.key) } ?: state.links
         val jobFinish = finishWith(links)
-        val slot = status?.let { st -> ApprenticeSlot(st.job?.let(jobFinish), st.savingSec, st.sessionAt, engine.settings.helperPeriodSec) }
+        val slot = status?.let { st -> ApprenticeSlot(st.job?.let(jobFinish), st.savingSec, st.readyAt, engine.settings.helperPeriodSec) }
         val rec = UpgradeRecommender.compute(
             data, export, builders, now, jobFinish,
             goldPass = goldPass, sleep = SleepStore.get(app), zone = ZoneId.systemDefault(), count = count, apprentice = slot, config = config,
@@ -124,6 +124,7 @@ internal object NextUpgradesText {
         r.awakeInsteadOf?.let { return ctx.getString(R.string.next_reason_awake, trackLabel(ctx, it, names)) }
         r.catchUpBest?.let { return ctx.getString(R.string.next_reason_catchup, names.name(pick.itemId), it) }
         if (r.priority == PickPriority.LAB) return ctx.getString(R.string.next_reason_lab)
+        if (r.priority == PickPriority.HERO_HALL) return ctx.getString(R.string.next_reason_hero_hall)
         if (r.priority == PickPriority.OFFENSE) {
             val offense = rec.tracks.firstOrNull { it.id == r.track }
             return ctx.getString(R.string.next_reason_offense, ((offense?.done ?: 0.0) * 100).toInt())

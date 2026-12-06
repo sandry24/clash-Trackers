@@ -43,7 +43,10 @@ data class ApprenticeSlot(
     /** When the builder carrying him frees up; null = he goes with the first pick. */
     val freeAt: Long?,
     val savingSec: Long,
-    /** One of his session start times; sessions repeat every [period]. */
+    /**
+     * When his cooldown ends (now or later). While he stays on upgrades his sessions repeat every [period] from here;
+     * when he is free and waiting, his next session is the moment he is assigned.
+     */
     val sessionAt: Long,
     val period: Long,
 ) {
@@ -53,15 +56,24 @@ data class ApprenticeSlot(
      */
     fun finish(startAt: Long, seconds: Long, joinAt: Long = startAt): Long {
         if (savingSec <= 0 || period <= 0) return startAt + seconds
-        val from = maxOf(startAt, joinAt)
-        var s = sessionAt
-        if (s < from) s += ((from - s + period - 1) / period) * period
+        var s = firstSession(maxOf(startAt, joinAt))
         var end = startAt + seconds
         while (s < end) {
             end = maxOf(end - savingSec, s)
             s += period
         }
         return end
+    }
+
+    /**
+     * His first session on an upgrade he is assigned to at [from]: when his cooldown ends (after the upgrade he is on
+     * until [freeAt], the next session time after it), or at once if he is ready by then.
+     */
+    fun firstSession(from: Long): Long {
+        if (period <= 0) return maxOf(sessionAt, from)
+        var ready = sessionAt
+        if (freeAt != null && ready < freeAt) ready += ((freeAt - ready + period - 1) / period) * period
+        return maxOf(ready, from)
     }
 }
 
