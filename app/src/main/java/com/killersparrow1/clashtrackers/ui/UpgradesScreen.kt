@@ -96,6 +96,9 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
         item(key = "next") {
             SectionCard(stringResource(R.string.upgrades_next_title)) {
                 Text(NextUpgradesText.ready(context, rec, now, zone, locale), style = MaterialTheme.typography.titleMedium)
+                NextUpgradesText.breaks(context, config.heroBreaks, names)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                }
                 if (rec.picks.isEmpty()) Text(stringResource(R.string.next_nothing), style = MaterialTheme.typography.bodyMedium)
                 rec.picks.forEachIndexed { i, pick ->
                     if (i > 0) HorizontalDivider()

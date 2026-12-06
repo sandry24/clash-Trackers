@@ -459,6 +459,10 @@
     <string name="upgrades_breaks_title">Hero break</string>
     <string name="upgrades_breaks_hint">For CWL or a war. A hero on a break isn\'t suggested and the Apprentice works elsewhere. Its levels still count toward the TH-ready date. Turn it off when you\'re done.</string>
     <string name="upgrades_break_on">On a break: not suggested</string>
+    <plurals name="next_heroes_on_break">
+        <item quantity="one">%1$d hero on a break: %2$s</item>
+        <item quantity="other">%1$d heroes on a break: %2$s</item>
+    </plurals>
     <string name="upgrades_lab_first">Lab and Hero Hall first</string>
     <string name="upgrades_lab_first_sub">Upgrade the Laboratory and the Hero Hall whenever they can go up.</string>
     <string name="upgrades_offense_first">Offense first</string>

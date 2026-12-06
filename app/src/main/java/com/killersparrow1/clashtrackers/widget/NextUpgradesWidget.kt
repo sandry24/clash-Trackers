@@ -104,16 +104,19 @@ object NextUpgradesUpdater {
                 rec?.picks?.map { listOf(it.itemId, it.fromLevel, it.startAt / 60, it.finishAt / 60, it.finishesInBedtime, it.reason, it.withApprentice) },
                 apprentice?.let { listOf(it.mode, it.job?.key, it.readyAt / 60) },
                 rec?.thReadyAt?.div(3600), rec?.tracks?.map { listOf((it.done * 100).roundToInt(), (it.target * 100).roundToInt()) },
-                theme, tag, name, java.util.Locale.getDefault(), now / 86_400,
+                theme, tag, name, java.util.Locale.getDefault(), now / 86_400, plan?.heroBreaks,
             )
             if (!force && lastDrawn[id] == signature) continue
-            runCatching { manager.updateAppWidget(id, render(app, renderer, rec, apprentice, theme, name, now, zone)) }
+            runCatching { manager.updateAppWidget(id, render(app, renderer, rec, apprentice, plan?.heroBreaks.orEmpty(), theme, name, now, zone)) }
                 .onSuccess { lastDrawn[id] = signature }
         }
         return ids.size
     }
 
-    private fun render(context: Context, renderer: WidgetRenderer, rec: Recommendation?, apprentice: ApprenticeStatus?, theme: String, name: String?, now: Long, zone: ZoneId): RemoteViews {
+    private fun render(
+        context: Context, renderer: WidgetRenderer, rec: Recommendation?, apprentice: ApprenticeStatus?, heroBreaks: Set<Int>,
+        theme: String, name: String?, now: Long, zone: ZoneId,
+    ): RemoteViews {
         val ctx = LanguageManager.wrap(context)
         val t = renderer.palette(theme)
         val rv = RemoteViews(context.packageName, R.layout.widget_next)
@@ -124,6 +127,8 @@ object NextUpgradesUpdater {
         rv.setTextColor(R.id.footer, t.sub)
         rv.setTextColor(R.id.apprentice, t.gold)
         rv.setViewVisibility(R.id.apprentice, View.GONE)
+        rv.setTextColor(R.id.breaks, t.error)
+        rv.setViewVisibility(R.id.breaks, View.GONE)
         rv.setTextViewText(R.id.who, listOfNotNull(name, ctx.getString(R.string.next_widget_title)).joinToString(" · "))
         rv.removeAllViews(R.id.body)
 
@@ -144,6 +149,11 @@ object NextUpgradesUpdater {
         rv.setTextViewText(R.id.ready, NextUpgradesText.ready(ctx, rec, now, zone, locale))
 
         val names = Names.get(context)
+        // A reminder while a hero is on a break, so it is not forgotten.
+        NextUpgradesText.breaks(ctx, heroBreaks, names)?.let {
+            rv.setViewVisibility(R.id.breaks, View.VISIBLE)
+            rv.setTextViewText(R.id.breaks, it)
+        }
         if (rec.picks.isEmpty()) {
             rv.setViewVisibility(R.id.body, View.GONE)
             rv.setViewVisibility(R.id.empty, View.VISIBLE)

@@ -35,7 +35,8 @@ import kotlin.math.roundToInt
  * same picks: the account's timers, Gold Pass, bedtime, the Apprentice plan and the Upgrades tab's settings.
  */
 object NextUpgradesPlan {
-    data class Result(val rec: Recommendation?, val apprentice: ApprenticeStatus?)
+    /** [heroBreaks]: heroes on a break in the Upgrades tab (shown as a reminder). */
+    data class Result(val rec: Recommendation?, val apprentice: ApprenticeStatus?, val heroBreaks: Set<Int> = emptySet())
 
     /** The first [count] picks for [tag]. Also remembers which upgrade the Apprentice is meant for. */
     suspend fun compute(context: Context, repo: StateRepository, tag: String, now: Long, count: Int = 3): Result {
@@ -65,7 +66,7 @@ object NextUpgradesPlan {
             goldPass = goldPass, sleep = SleepStore.get(app), zone = ZoneId.systemDefault(), count = count, apprentice = slot, config = config,
         )
         ApprenticePlanStore.set(app, tag, ApprenticePlanner.remember(memory, rec?.picks?.firstOrNull { it.withApprentice }, export.builderJobs))
-        return Result(rec, status)
+        return Result(rec, status, config.heroBreaks)
     }
 }
 
@@ -95,6 +96,12 @@ internal object NextUpgradesText {
             DateTimeFormatter.ofPattern("EEE d MMM", locale).format(Instant.ofEpochSecond(rec.thReadyAt).atZone(zone)),
             "${(rec.thReadyAt - now + 43_200) / 86_400} ${units(ctx).d}",
         )
+
+    /** "1 hero on a break: Archer Queen", or null when no hero is on a break. */
+    fun breaks(ctx: Context, heroes: Set<Int>, names: NameMap): String? {
+        if (heroes.isEmpty()) return null
+        return ctx.resources.getQuantityString(R.plurals.next_heroes_on_break, heroes.size, heroes.size, heroes.sorted().joinToString(", ") { names.name(it) })
+    }
 
     fun title(ctx: Context, names: NameMap, pick: UpgradePick): String {
         val itemName = names.name(pick.itemId)

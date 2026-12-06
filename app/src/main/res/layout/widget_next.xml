@@ -19,6 +19,16 @@
         android:textSize="14sp" />
 
     <TextView
+        android:id="@+id/breaks"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textStyle="bold"
+        android:textSize="10sp"
+        android:visibility="gone" />
+
+    <TextView
         android:id="@+id/ready"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
