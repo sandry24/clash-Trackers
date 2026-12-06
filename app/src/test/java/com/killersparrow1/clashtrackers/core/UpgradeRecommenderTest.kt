@@ -210,6 +210,18 @@ class UpgradeRecommenderTest {
         assertNull(c.reason.catchUpBest)
     }
 
+        @Test fun equalTimesGoToTheCostlierUpgrade() {
+        // Air Defense (lower id) and Inferno Tower both take 78 h; the Inferno costs more, so it goes first.
+        val d = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "1000012":{"k":"b","c":"d","n":null,"l":[[3600,1,0,1],[280800,3800000,0,1]]},
+                "1000027":{"k":"b","c":"d","n":null,"l":[[3600,1,0,1],[280800,4500000,0,1]]}
+            }}""",
+        )
+        val picks = run(export(mapOf(1000012 to listOf(1), 1000027 to listOf(1))), builders = 2, d = d).picks
+        assertEquals(listOf(1000027, 1000012), picks.map { it.itemId })
+    }
+
         @Test fun newHeroesGetTheirOwnTrackWithTheDefaultTarget() {
         val d = MaxData.fromJson(
             """{"maxTh":1,"items":{"$queen":{"k":"h","c":"a","n":null,"l":${levels(10, day)}},"28000099":{"k":"h","c":"a","n":null,"l":${levels(10, day)}}}}""",

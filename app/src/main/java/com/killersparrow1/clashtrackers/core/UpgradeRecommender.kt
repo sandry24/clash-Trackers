@@ -236,11 +236,13 @@ object UpgradeRecommender {
             // 1. The longest catch-up that ends while you are awake (there are usually short ones that fit).
             // 2. Otherwise the usual pick: the longest upgrade, or one at least half as long that ends while awake.
             // 3. Nothing ends while awake: the longest ordinary upgrade (shown with "!"); the catch-ups wait for a slot that fits.
+            // Longer first; equal times go to the costlier one (Inferno before X-Bow before Air Defense at 78 h).
+            val byLength = compareBy<Pair<Entry, Copy>>({ (e, c) -> e.secs(c.level) }, { (e, c) -> e.item.steps[c.level].cost })
             val normal = all.filter { it !in catchUp }.ifEmpty { all }
             val longest = normal.maxOf { (e, c) -> e.secs(c.level) }
-            val (entry, copy) = catchUp.filter { (e, c) -> awake(e, c) }.maxByOrNull { (e, c) -> e.secs(c.level) }
-                ?: normal.filter { (e, c) -> awake(e, c) && e.secs(c.level) >= longest * BEDTIME_SLACK }.maxByOrNull { (e, c) -> e.secs(c.level) }
-                ?: normal.maxBy { (e, c) -> e.secs(c.level) }
+            val (entry, copy) = catchUp.filter { (e, c) -> awake(e, c) }.maxWithOrNull(byLength)
+                ?: normal.filter { (e, c) -> awake(e, c) && e.secs(c.level) >= longest * BEDTIME_SLACK }.maxWithOrNull(byLength)
+                ?: normal.maxWith(byLength)
             val secs = entry.secs(copy.level)
             val reason = PickReason(
                 track, ideal(track, left0.getValue(track)), active.count { it == track },
