@@ -1,0 +1,205 @@
+package com.killersparrow1.clashtrackers.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.killersparrow1.clashtrackers.R
+import com.killersparrow1.clashtrackers.core.PlanConfig
+import com.killersparrow1.clashtrackers.core.TrackStatus
+import com.killersparrow1.clashtrackers.core.TrackType
+import com.killersparrow1.clashtrackers.core.UpgradePick
+import com.killersparrow1.clashtrackers.core.VillageExport
+import com.killersparrow1.clashtrackers.data.Names
+import com.killersparrow1.clashtrackers.data.StateRepository
+import com.killersparrow1.clashtrackers.sync.GoldPassStore
+import com.killersparrow1.clashtrackers.sync.PlanConfigStore
+import com.killersparrow1.clashtrackers.widget.NextUpgradesPlan
+import com.killersparrow1.clashtrackers.widget.NextUpgradesText
+import com.killersparrow1.clashtrackers.widget.NextUpgradesUpdater
+import com.killersparrow1.clashtrackers.widget.WidgetIcons
+import java.time.ZoneId
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+/** How many upgrades the tab lists (the widget shows the first three of the same plan). */
+private const val PICKS = 5
+
+/**
+ * The Upgrades tab: the same plan as the Next upgrades widget with more picks, how far each track is, and the
+ * settings behind it (targets per track and a few priorities). Changes apply to the widget too.
+ */
+@Composable
+internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Long) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repo = remember { StateRepository(context.applicationContext) }
+    var config by remember(PlanConfigStore.version) { mutableStateOf(PlanConfigStore.get(context)) }
+    var plan by remember { mutableStateOf<NextUpgradesPlan.Result?>(null) }
+    // Recomputed on a sync (a new export), a settings change, a Gold Pass change and every minute.
+    LaunchedEffect(selectedTag, export, PlanConfigStore.version, GoldPassStore.version, now / 60) {
+        plan = selectedTag?.let { tag -> runCatching { NextUpgradesPlan.compute(context, repo, tag, now, PICKS) }.getOrNull() }
+    }
+    fun save(c: PlanConfig) {
+        config = c
+        PlanConfigStore.save(context, c)
+        scope.launch { runCatching { NextUpgradesUpdater.updateAll(context, force = true) } }
+    }
+
+    val listState = rememberLazyListState()
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize().scrollBlur(rememberScrollBlur(listState)),
+        contentPadding = listPadding(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (export == null) {
+            item { Text(stringResource(R.string.welcome_sub), style = MaterialTheme.typography.bodyLarge) }
+            return@LazyColumn
+        }
+        val rec = plan?.rec ?: return@LazyColumn
+        val zone = ZoneId.systemDefault()
+        val locale = context.resources.configuration.locales[0]
+        val use24h = android.text.format.DateFormat.is24HourFormat(context)
+        val names = Names.get(context)
+        item(key = "next") {
+            SectionCard(stringResource(R.string.upgrades_next_title)) {
+                Text(NextUpgradesText.ready(context, rec, now, zone, locale), style = MaterialTheme.typography.titleMedium)
+                if (rec.picks.isEmpty()) Text(stringResource(R.string.next_nothing), style = MaterialTheme.typography.bodyMedium)
+                rec.picks.forEachIndexed { i, pick ->
+                    if (i > 0) HorizontalDivider()
+                    PickRow(pick, NextUpgradesText.title(context, names, pick), NextUpgradesText.detail(context, pick, now, zone, locale, use24h),
+                        NextUpgradesText.reason(context, pick, rec, names))
+                }
+                NextUpgradesText.apprenticeLine(context, plan?.apprentice, rec, names, now, zone, locale, use24h)?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
+                }
+            }
+        }
+        item(key = "targets") {
+            SectionCard(stringResource(R.string.upgrades_targets_title)) {
+                Text(stringResource(R.string.upgrades_targets_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Heroes first, then the groups; resource buildings only fill idle builders, so they have no target.
+                val shown = rec.tracks.filter { it.total > 0 && it.id.type != TrackType.FILLER }
+                for (status in shown) {
+                    TrackRow(NextUpgradesText.trackLabel(context, status.id, names), status) { pct ->
+                        val v = pct / 100.0
+                        save(
+                            if (status.id.type == TrackType.HERO) config.copy(heroTargets = config.heroTargets + (status.id.heroId!! to v))
+                            else config.copy(targets = config.targets + (status.id.type to v)),
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "priorities") {
+            SectionCard(stringResource(R.string.upgrades_priorities_title)) {
+                Toggle(R.string.upgrades_lab_first, R.string.upgrades_lab_first_sub, config.labFirst) { save(config.copy(labFirst = it)) }
+                Toggle(R.string.upgrades_offense_first, R.string.upgrades_offense_first_sub, config.offenseFirst) { save(config.copy(offenseFirst = it)) }
+                Toggle(R.string.upgrades_apprentice_heroes, R.string.upgrades_apprentice_heroes_sub, config.apprenticeOnHeroes) { save(config.copy(apprenticeOnHeroes = it)) }
+                Toggle(R.string.upgrades_awake_switch, R.string.upgrades_awake_switch_sub, config.awakeSwitch) { save(config.copy(awakeSwitch = it)) }
+                Toggle(R.string.upgrades_catch_up, R.string.upgrades_catch_up_sub, config.catchUp) { save(config.copy(catchUp = it)) }
+            }
+        }
+        item(key = "reset") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                TextButton(onClick = {
+                    PlanConfigStore.reset(context)
+                    config = PlanConfigStore.get(context)
+                    scope.launch { runCatching { NextUpgradesUpdater.updateAll(context, force = true) } }
+                }) { Text(stringResource(R.string.upgrades_reset)) }
+            }
+        }
+    }
+}
+
+/** One suggested upgrade: picture, "X-Bow 1 → 2", length and times (a red "!" when it ends in bedtime), and why. */
+@Composable
+private fun PickRow(pick: UpgradePick, title: String, detail: String, reason: String) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val bitmap = remember(pick.itemId, pick.toLevel) {
+        WidgetIcons.get(context).bitmapForLevel(pick.itemId, pick.toLevel, with(density) { 40.dp.roundToPx() })?.asImageBitmap()
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (bitmap != null) Image(bitmap, contentDescription = null, modifier = Modifier.iconTile(40.dp)) else Spacer(Modifier.size(40.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Row {
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
+                if (pick.finishesInBedtime) {
+                    Text(" !", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                }
+            }
+            Text(reason, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** A track's progress bar and its target, set in steps of 5%. */
+@Composable
+private fun TrackRow(label: String, status: TrackStatus, onTarget: (Int) -> Unit) {
+    var target by remember(status.id, status.target) { mutableFloatStateOf((status.target * 100).toFloat()) }
+    val done = (status.done * 100).toInt()
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.upgrades_track_value, done, target.roundToInt()), style = MaterialTheme.typography.bodyMedium)
+        }
+        LinearProgressIndicator(
+            progress = { status.done.toFloat().coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            color = if (status.done >= target / 100f) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+        )
+        Slider(
+            value = target,
+            onValueChange = { target = (it / 5f).roundToInt() * 5f },
+            onValueChangeFinished = { onTarget(target.roundToInt()) },
+            valueRange = 0f..100f,
+            steps = 19,
+        )
+    }
+}
+
+@Composable
+private fun Toggle(title: Int, sub: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}

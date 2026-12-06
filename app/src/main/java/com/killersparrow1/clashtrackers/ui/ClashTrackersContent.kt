@@ -67,6 +67,7 @@ import com.killersparrow1.clashtrackers.core.WidgetModel
 private enum class Destination(@StringRes val labelRes: Int, val icon: Int) {
     TIMERS(R.string.nav_timers, R.drawable.ic_timers),
     PLAN(R.string.nav_plan, R.drawable.ic_plan),
+    UPGRADES(R.string.nav_upgrades, R.drawable.ic_upgrades),
     CLASH(R.string.nav_clash, R.drawable.ic_clash),
     SETTINGS(R.string.nav_settings, R.drawable.ic_settings),
 }
@@ -76,6 +77,7 @@ private enum class Page(val dest: Destination, @StringRes val labelRes: Int?) {
     TIMERS(Destination.TIMERS, null),
     PLAN_ROAD(Destination.PLAN, R.string.plan_tab_road),
     PLAN_BEDTIME(Destination.PLAN, R.string.plan_tab_bedtime),
+    UPGRADES(Destination.UPGRADES, null),
     CLASH_EVENTS(Destination.CLASH, R.string.clash_tab_events),
     SETTINGS(Destination.SETTINGS, R.string.nav_settings),
     PERSONALIZATION(Destination.SETTINGS, R.string.settings_tab_personalization),
@@ -234,6 +236,14 @@ fun ClashTrackersContent(
             }
         }
     }
+    // A widget tap asked for a tab (the Next upgrades widget opens Upgrades).
+    LaunchedEffect(NavRequest.page) {
+        if (NavRequest.page == com.killersparrow1.clashtrackers.MainActivity.TAB_UPGRADES) {
+            barState.show()
+            pager.scrollToPage(Destination.UPGRADES.firstPage())
+        }
+        NavRequest.page = null
+    }
     BackHandler(enabled = pager.currentPage != 0) { tapScope.launch { pager.goTo(0, pageSpring, pagerFade) } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -360,6 +370,7 @@ fun ClashTrackersContent(
                                 )
                                 Page.PLAN_ROAD -> PlanPage(state.export, pageModel, pageNow, 0)
                                 Page.PLAN_BEDTIME -> PlanPage(state.export, pageModel, pageNow, 1)
+                                Page.UPGRADES -> UpgradesPage(selectedTag, state.export, pageNow)
                                 Page.CLASH_EVENTS -> EventsPage(pageNow)
                                 Page.SETTINGS -> SettingsPage(0, settings, state.export, pageNow, onSettingsChange, selectedTag, state, pageModel, log, timesCount)
                                 Page.PERSONALIZATION -> SettingsPage(1, settings, state.export, pageNow, onSettingsChange, selectedTag, state, pageModel, log, timesCount)

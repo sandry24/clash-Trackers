@@ -353,4 +353,33 @@ class UpgradeRecommenderTest {
         assertEquals(1000021, night.itemId)
         assertTrue(night.finishesInBedtime)
     }
+
+    @Test fun theUpgradesTabSettingsChangeThePlan() {
+        val lab = 1000007
+        val d = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "$queen":{"k":"h","c":"a","n":null,"l":${levels(10, day)}},
+                "$armyCamp":{"k":"b","c":"a","n":null,"l":${levels(5, day)}},
+                "$lab":{"k":"b","c":"a","n":null,"l":${levels(5, day / 2)}},
+                "$cannon":{"k":"b","c":"d","n":[0,2],"l":${levels(5, 2 * day)}}
+            }}""",
+        )
+        val e = export(mapOf(queen to listOf(5), armyCamp to listOf(2), lab to listOf(2), cannon to listOf(4, 1)))
+        fun plan(c: PlanConfig, builders: Int = 3) =
+            UpgradeRecommender.compute(d, e, builders, 0, { e.timestamp + it.remainingAtT0 }, count = builders, config = c)!!
+        // Defaults: Lab, then the Queen (she sets the date), then offense.
+        assertEquals(listOf(lab, queen, armyCamp), plan(PlanConfig.DEFAULT).picks.map { it.itemId })
+        // Lab first off: the Lab is just part of offense.
+        assertEquals(queen, plan(PlanConfig(labFirst = false)).picks[0].itemId)
+        // Targets: a 100% target on other defenses shows in the track and adds to the date.
+        val full = plan(PlanConfig(targets = UpgradeRecommender.TARGETS + (TrackType.DEFENSES to 1.0)))
+        assertEquals(1.0, full.tracks.single { it.id.type == TrackType.DEFENSES }.target, 1e-9)
+        assertTrue(full.thReadyAt > plan(PlanConfig.DEFAULT).thReadyAt)
+        // A hero's own target.
+        assertEquals(0.5, plan(PlanConfig(heroTargets = mapOf(queen to 0.5))).tracks.single { it.id.heroId == queen }.target, 1e-9)
+        // Catch-up off: the Cannon at 1 is no longer a catch-up (defenses at 100% so they are behind).
+        val defs = UpgradeRecommender.TARGETS + (TrackType.DEFENSES to 1.0)
+        assertTrue(plan(PlanConfig(targets = defs, catchUp = false), builders = 5).picks.none { it.reason.catchUpBest != null })
+        assertTrue(plan(PlanConfig(targets = defs), builders = 5).picks.any { it.reason.catchUpBest != null })
+    }
 }

@@ -71,6 +71,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         syncRequestHandled = savedInstanceState != null // a recreated activity must not repeat the widget's sync
+        // Opened from the Next upgrades widget: go to the Upgrades tab (a recreated activity stays where it was).
+        if (savedInstanceState == null) intent?.getStringExtra(EXTRA_OPEN_TAB)?.let { com.killersparrow1.clashtrackers.ui.NavRequest.page = it }
         // The start-up animation plays on a fresh launch only (not after a rotation or a process restore).
         val playSplash = savedInstanceState == null
         com.killersparrow1.clashtrackers.update.UpdateCheckJob.sync(this) // background check for new releases (follows the same switch)
@@ -96,6 +98,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         syncRequested = intent.getBooleanExtra(EXTRA_SYNC_NOW, false)
+        intent.getStringExtra(EXTRA_OPEN_TAB)?.let { com.killersparrow1.clashtrackers.ui.NavRequest.page = it }
     }
 
     /** Android 10+ only lets the focused app read the clipboard, so the check waits for window focus. */
@@ -127,6 +130,9 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_SYNC_NOW = "sync_now"
+        /** A tab to open, such as [TAB_UPGRADES]. */
+        const val EXTRA_OPEN_TAB = "open_tab"
+        const val TAB_UPGRADES = "upgrades"
     }
 }
 
