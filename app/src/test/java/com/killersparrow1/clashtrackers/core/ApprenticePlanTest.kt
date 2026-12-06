@@ -89,4 +89,30 @@ class ApprenticePlanTest {
         assertEquals(setOf(a.key), again.knownJobs)
         assertTrue(ApprenticePlanner.remember(m, null, emptyList()) === m)
     }
+
+    @Test fun withAHeroToDoHeIsMeantForItsUpgradeOnly() {
+        val queen = UpgradeRecommender.QUEEN
+        val queenJob = Job(JobCategory.BUILDER, JobSource.HERO, queen, 60, remainingAtT0 = 40 * hour, helperLinked = false)
+        val longer = job(airDefense, 9, 90 * hour)
+        // Unassigned while the Queen upgrades: he is meant for her, not for the longer Air Defense or an older plan.
+        val memory = ApprenticeMemory(targetKey = longer.key)
+        val (st, m) = ApprenticePlanner.resolve(export(listOf(queenJob, longer), cooldown = 0), null, memory, 0, { it.remainingAtT0 }, 0, hero = queen)
+        assertEquals(queenJob.key, st!!.job!!.key)
+        assertEquals(queenJob.key, m.targetKey)
+        // The Queen is not upgrading: he waits for her next level (the badged pick) instead of joining another builder.
+        val (st2, _) = ApprenticePlanner.resolve(export(listOf(longer), cooldown = 0), null, ApprenticeMemory(), 0, { it.remainingAtT0 }, 0, hero = queen)
+        assertEquals(ApprenticeMode.READY, st2!!.mode)
+        assertNull(st2.job)
+        // Already assigned to something else: he stays there until it is done.
+        val (st3, _) = ApprenticePlanner.resolve(export(listOf(queenJob, longer), cooldown = 0), longer.key, ApprenticeMemory(), 0, { it.remainingAtT0 }, 0, hero = queen)
+        assertEquals(ApprenticeMode.ASSIGNED, st3!!.mode)
+        assertEquals(longer.key, st3.job!!.key)
+    }
+
+    @Test fun joiningLaterOnlyCountsSessionsFromThen() {
+        val slot = ApprenticeSlot(freeAt = null, savingSec = 6 * hour, sessionAt = hour, period = 23 * hour)
+        // Sessions at 1, 24, 47, 70 and 93 h: joining at 30 h skips the first two.
+        assertEquals(slot.finish(0, 120 * hour, joinAt = 30 * hour), ApprenticeSlot(null, 6 * hour, 47 * hour, 23 * hour).finish(30 * hour, 90 * hour))
+        assertTrue(slot.finish(0, 120 * hour, joinAt = 30 * hour) > slot.finish(0, 120 * hour))
+    }
 }

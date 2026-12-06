@@ -47,11 +47,15 @@ data class ApprenticeSlot(
     val sessionAt: Long,
     val period: Long,
 ) {
-    /** When an upgrade of [seconds] started at [startAt] finishes with him on it the whole time. */
-    fun finish(startAt: Long, seconds: Long): Long {
+    /**
+     * When an upgrade of [seconds] started at [startAt] finishes with him on it from [joinAt] (he may still be busy on
+     * another upgrade when it starts) to the end.
+     */
+    fun finish(startAt: Long, seconds: Long, joinAt: Long = startAt): Long {
         if (savingSec <= 0 || period <= 0) return startAt + seconds
+        val from = maxOf(startAt, joinAt)
         var s = sessionAt
-        if (s < startAt) s += ((startAt - s + period - 1) / period) * period
+        if (s < from) s += ((from - s + period - 1) / period) * period
         var end = startAt + seconds
         while (s < end) {
             end = maxOf(end - savingSec, s)
@@ -67,6 +71,8 @@ object ApprenticePlanner {
      * [linkKey]: the builder job he is linked to (export or in-app link). [jobFinish] gives a job's finish time.
      * [idleBuilders]: builders free right now; when there are none and nothing was planned for him, he is pointed at the
      * running upgrade with the most time left instead of waiting for a builder.
+     * [hero]: the hero he stays on ([UpgradeRecommender.apprenticeHero]); while that hero is upgrading he is meant for it,
+     * otherwise for its next level (the badged pick). An upgrade he is already assigned to is never taken from him.
      */
     fun resolve(
         export: VillageExport,
@@ -76,6 +82,7 @@ object ApprenticePlanner {
         jobFinish: (Job) -> Long,
         idleBuilders: Int,
         savingOverride: Long? = null,
+        hero: Int? = null,
     ): Pair<ApprenticeStatus?, ApprenticeMemory> {
         val helper = export.helper(GameIds.HELPER_BUILDERS_APPRENTICE) ?: return null to ApprenticeMemory()
         val saving = savingOverride ?: (helper.level * 3600L)
@@ -87,12 +94,18 @@ object ApprenticePlanner {
             return ApprenticeStatus(ApprenticeMode.ASSIGNED, job, readyAt, saving, jobFinish(job), sessionAt) to memory.copy(targetKey = null)
         }
         val mode = if (readyAt <= now) ApprenticeMode.READY else ApprenticeMode.WAITING
-        var target = memory.targetKey?.let { key -> running.firstOrNull { it.key == key } }
-        if (target == null && memory.pickItem != null) {
-            target = running.filter { it.key !in memory.knownJobs && it.dataId == memory.pickItem && it.targetLevel == memory.pickLevel }
-                .maxByOrNull { jobFinish(it) }
+        var target: Job?
+        if (hero != null) {
+            // He stays on his hero: meant for its running upgrade, or (none running) for its next level, the badged pick.
+            target = running.firstOrNull { it.dataId == hero }
+        } else {
+            target = memory.targetKey?.let { key -> running.firstOrNull { it.key == key } }
+            if (target == null && memory.pickItem != null) {
+                target = running.filter { it.key !in memory.knownJobs && it.dataId == memory.pickItem && it.targetLevel == memory.pickLevel }
+                    .maxByOrNull { jobFinish(it) }
+            }
+            if (target == null && mode == ApprenticeMode.READY && idleBuilders == 0) target = running.maxByOrNull { jobFinish(it) }
         }
-        if (target == null && mode == ApprenticeMode.READY && idleBuilders == 0) target = running.maxByOrNull { jobFinish(it) }
         return ApprenticeStatus(mode, target, readyAt, saving, target?.let(jobFinish), sessionAt) to memory.copy(targetKey = target?.key)
     }
 

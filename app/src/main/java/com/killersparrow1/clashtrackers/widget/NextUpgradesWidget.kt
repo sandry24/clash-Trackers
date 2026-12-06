@@ -105,9 +105,10 @@ object NextUpgradesUpdater {
                     { engine.finishTime(it, export, links, state.boosts, state.activeBoosts.modifiers, state.eventSettings.events) }
                 // Where the Apprentice is, or the upgrade he is meant for (remembered until he is assigned).
                 val idle = (builders - export.regularBuilderJobs.count { finishWith(state.links)(it) > now }).coerceAtLeast(0)
+                val goldPass = GoldPassStore.reduction(app, tag)
                 val (status, memory) = ApprenticePlanner.resolve(
                     export, state.links.apprenticeJobKey, ApprenticePlanStore.get(app, tag), now, finishWith(state.links), idle,
-                    engine.settings.apprenticeSavingSecOverride,
+                    engine.settings.apprenticeSavingSecOverride, UpgradeRecommender.apprenticeHero(data, export, goldPass),
                 )
                 apprentice = status
                 // The upgrade meant for him gets his sessions from when he is ready, like an assigned one.
@@ -118,7 +119,7 @@ object NextUpgradesUpdater {
                 }
                 val result = UpgradeRecommender.compute(
                     data, export, builders, now, jobFinish,
-                    goldPass = GoldPassStore.reduction(app, tag), sleep = sleep, zone = zone, apprentice = slot,
+                    goldPass = goldPass, sleep = sleep, zone = zone, apprentice = slot,
                 )
                 ApprenticePlanStore.set(app, tag, ApprenticePlanner.remember(memory, result?.picks?.firstOrNull { it.withApprentice }, export.builderJobs))
                 result

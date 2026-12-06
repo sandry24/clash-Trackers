@@ -87,7 +87,7 @@ data class Recommendation(
  * left to the targets / builders) and the longest hero chain, since a hero takes one builder at a time.
  * Each free builder takes, in order:
  *  1. the Laboratory building, whenever it can be upgraded;
- *  2. the hero whose chain sets the TH-ready date;
+ *  2. the hero whose chain sets the TH-ready date, or the hero the Apprentice stays on (so he is never idle);
  *  3. offense buildings, until they are all maxed;
  *  4. otherwise the track furthest below its share: a track with work X needs X / clock builders, and the track's
  *     count goes up before the next pick, so the picks spread over the tracks that are behind.
@@ -148,27 +148,10 @@ object UpgradeRecommender {
     fun target(track: TrackId): Double =
         if (track.type == TrackType.HERO) HERO_TARGETS[track.heroId] ?: DEFAULT_HERO_TARGET else TARGETS[track.type] ?: 0.75
 
-    /**
-     * [builders]: regular builders (not the Goblin). [jobFinish] gives a running builder job's finish time (with boosts).
-     * Null when the export has no Town Hall or no levels.
-     */
-    fun compute(
-        data: MaxData,
-        export: VillageExport,
-        builders: Int,
-        now: Long,
-        jobFinish: (Job) -> Long,
-        goldPass: GoldPassReduction = GoldPassReduction.NONE,
-        sleep: SleepWindow? = null,
-        zone: ZoneId = ZoneId.systemDefault(),
-        count: Int = 3,
-        /** Where the Apprentice goes next: the pick on the builder that frees at [ApprenticeSlot.freeAt] carries him. */
-        apprentice: ApprenticeSlot? = null,
-    ): Recommendation? {
-        val th = export.townHallLevel?.coerceIn(1, data.maxTownHall.coerceAtLeast(1)) ?: return null
-        if (data.items.isEmpty() || export.ownedLevels.isEmpty()) return null
-        val workers = builders.coerceAtLeast(1)
+    private fun townHall(data: MaxData, export: VillageExport): Int? =
+        export.townHallLevel?.coerceIn(1, data.maxTownHall.coerceAtLeast(1))
 
+    private fun buildEntries(data: MaxData, export: VillageExport, th: Int, goldPass: GoldPassReduction): MutableList<Entry> {
         val entries = mutableListOf<Entry>()
         for ((id, item) in data.items) {
             val type = trackOf(id, item) ?: continue
@@ -187,20 +170,72 @@ object UpgradeRecommender {
             val track = TrackId(type, if (type == TrackType.HERO) id else null)
             entries += Entry(id, item, maxLevel, track, copies, goldPass)
         }
-        if (entries.isEmpty()) return null
         // A hero being upgraded cannot take a second builder.
         entries.filter { it.track.type == TrackType.HERO && export.builderJobs.any { j -> j.dataId == it.id } }.forEach { e -> e.copies.forEach { it.busy = true } }
+        return entries
+    }
 
+    private fun leftToTarget(track: TrackId, list: List<Entry>): Long {
+        val total = list.sumOf { it.total }
+        val left = list.sumOf { it.left() }
+        return (left - Math.round((1 - target(track)) * total)).coerceAtLeast(0)
+    }
+
+    /** The unlocked hero with the most time left to its target: where the Apprentice stays. Null when every hero is there. */
+    private fun homeHero(entries: List<Entry>): Int? = entries
+        .filter { it.track.type == TrackType.HERO && it.copies.any { c -> c.level > 0 } }
+        .map { it.id to leftToTarget(it.track, listOf(it)) }
+        .filter { it.second > 0 }
+        .maxByOrNull { it.second }?.first
+
+    /**
+     * The hero the Builder's Apprentice should stay on: the unlocked one with the most time left to its target (usually
+     * the Queen), since that chain normally sets the TH-ready date. Null when every hero has reached its target.
+     */
+    fun apprenticeHero(data: MaxData, export: VillageExport, goldPass: GoldPassReduction = GoldPassReduction.NONE): Int? {
+        val th = townHall(data, export) ?: return null
+        return homeHero(buildEntries(data, export, th, goldPass))
+    }
+
+    /**
+     * [builders]: regular builders (not the Goblin). [jobFinish] gives a running builder job's finish time (with boosts).
+     * Null when the export has no Town Hall or no levels.
+     */
+    fun compute(
+        data: MaxData,
+        export: VillageExport,
+        builders: Int,
+        now: Long,
+        jobFinish: (Job) -> Long,
+        goldPass: GoldPassReduction = GoldPassReduction.NONE,
+        sleep: SleepWindow? = null,
+        zone: ZoneId = ZoneId.systemDefault(),
+        count: Int = 3,
+        /**
+         * The Builder's Apprentice. He stays on [apprenticeHero]'s upgrades; when every hero is at its target he goes
+         * with the builder that frees at [ApprenticeSlot.freeAt] instead.
+         */
+        apprentice: ApprenticeSlot? = null,
+    ): Recommendation? {
+        val th = townHall(data, export) ?: return null
+        if (data.items.isEmpty() || export.ownedLevels.isEmpty()) return null
+        val workers = builders.coerceAtLeast(1)
+
+        val entries = buildEntries(data, export, th, goldPass)
+        if (entries.isEmpty()) return null
         val byTrack = entries.groupBy { it.track }
-        fun leftToTarget(track: TrackId, list: List<Entry>): Long {
-            val total = list.sumOf { it.total }
-            val left = list.sumOf { it.left() }
-            return (left - Math.round((1 - target(track)) * total)).coerceAtLeast(0)
-        }
-
         val left0 = byTrack.mapValues { (k, v) -> leftToTarget(k, v) }
-        val heroMax = left0.filterKeys { it.type == TrackType.HERO }.values.maxOrNull() ?: 0L
-        val clock = maxOf(left0.filterKeys { it.type != TrackType.FILLER }.values.sum() / workers, heroMax)
+
+        // The Apprentice saves `rate` seconds per second, on his hero's chain (or on whatever builder he rides with).
+        val rate = if (apprentice != null && apprentice.period > 0) apprentice.savingSec.toDouble() / apprentice.period else 0.0
+        val home = if (rate > 0) homeHero(entries) else null
+        // How long each hero chain takes: the hero he stays on goes faster by his sessions.
+        fun chain(track: TrackId): Long =
+            if (track.type == TrackType.HERO && track.heroId == home) Math.round(left0.getValue(track) / (1 + rate)) else left0.getValue(track)
+        val heroMax = left0.keys.filter { it.type == TrackType.HERO }.maxOfOrNull { chain(it) } ?: 0L
+        // His sessions take work off the builders too, as if they had `rate` of an extra builder.
+        val work = left0.filterKeys { it.type != TrackType.FILLER }.values.sum()
+        val clock = maxOf(Math.round(work / (workers + rate)), heroMax)
         fun ideal(track: TrackId, left: Long): Double =
             if (track.type == TrackType.FILLER || clock <= 0) 0.0 else left.toDouble() / clock
 
@@ -217,7 +252,7 @@ object UpgradeRecommender {
         // When each builder is next free; a pick's builder comes back when the pick finishes.
         // Each entry: free time, and whether the Apprentice comes with that builder.
         val free = (List(idle) { now to false } + running.map { maxOf(it.second, now) to false }).sortedBy { it.first }.toMutableList()
-        if (apprentice != null && free.isNotEmpty()) {
+        if (apprentice != null && home == null && free.isNotEmpty()) {
             val at = apprentice.freeAt?.let { f -> free.indices.minBy { kotlin.math.abs(free[it].first - maxOf(f, now)) } } ?: 0
             free[at] = free[at].first to true
         }
@@ -227,7 +262,7 @@ object UpgradeRecommender {
         for (i in 0 until count) {
             if (free.isEmpty()) break
             // A builder that frees up while you sleep gets its next upgrade when you wake up.
-            val (freeAt, withApprentice) = free.removeAt(0)
+            val (freeAt, rides) = free.removeAt(0)
             val startAt = sleep?.nextAwake(freeAt, zone) ?: freeAt
             // Builders still busy on each track when this pick starts.
             val active = running.filter { it.second > startAt }.mapNotNull { itemTrack[it.first.dataId] } +
@@ -236,8 +271,8 @@ object UpgradeRecommender {
             if (options.isEmpty()) break
             val behind = options.filter { leftToTarget(it, byTrack.getValue(it)) > 0 && it.type != TrackType.FILLER }
             val labEntry = entries.firstOrNull { it.id == LABORATORY && candidates(listOf(it)).isNotEmpty() }
-            val criticalHero = behind.filter { it.type == TrackType.HERO && left0.getValue(it) > 0 && left0.getValue(it) >= clock }
-                .maxByOrNull { left0.getValue(it) }
+            val criticalHero = behind.filter { it.type == TrackType.HERO && chain(it) > 0 && (chain(it) >= clock || it.heroId == home) }
+                .maxByOrNull { chain(it) }
             val offense = behind.firstOrNull { it.type == TrackType.OFFENSE }
             val track: TrackId
             val filler: Boolean
@@ -248,7 +283,7 @@ object UpgradeRecommender {
                 filler = false
                 priority = PickPriority.LAB
             } else if (criticalHero != null) {
-                // 2. The hero that sets the TH-ready date never waits.
+                // 2. The hero that sets the TH-ready date never waits, nor the Apprentice's hero (he would wait with her).
                 track = criticalHero
                 filler = false
             } else if (offense != null) {
@@ -265,13 +300,16 @@ object UpgradeRecommender {
                 filler = true
             }
             val list = if (priority == PickPriority.LAB) listOf(labEntry!!) else byTrack.getValue(track)
+            // He goes on his hero's next level; with no hero left to do, on this builder's pick if he rides with it.
+            val withApprentice = if (home != null) priority != PickPriority.LAB && track.type == TrackType.HERO && track.heroId == home else rides
             // Copies far behind their siblings (a new X-Bow at 1 next to ones at 5) go first, however short:
             // the time-weighted target would otherwise be reached without them.
             fun best(e: Entry) = e.copies.maxOf { it.level }
             val all = candidates(list)
             val catchUp = all.filter { (e, c) -> c.level * 2 < best(e) }
             fun ends(e: Entry, c: Copy) =
-                if (withApprentice && apprentice != null) apprentice.finish(startAt, e.secs(c.level)) else startAt + e.secs(c.level)
+                if (withApprentice && apprentice != null) apprentice.finish(startAt, e.secs(c.level), joinAt = apprentice.freeAt ?: startAt)
+                else startAt + e.secs(c.level)
             fun awake(e: Entry, c: Copy) = sleep == null || !sleep.asleep(ends(e, c), zone)
             // 1. The longest catch-up that ends while you are awake (there are usually short ones that fit).
             // 2. Otherwise the usual pick: the longest upgrade, or one at least half as long that ends while awake.
@@ -286,7 +324,7 @@ object UpgradeRecommender {
             val secs = entry.secs(copy.level)
             val reason = PickReason(
                 track, ideal(track, left0.getValue(track)), active.count { it == track },
-                critical = track.type == TrackType.HERO && left0.getValue(track) > 0 && left0.getValue(track) >= clock, filler = filler,
+                critical = track.type == TrackType.HERO && chain(track) > 0 && chain(track) >= clock, filler = filler,
                 catchUpBest = if (catchUp.any { it.first === entry && it.second === copy }) best(entry) else null,
                 priority = priority,
             )
@@ -297,7 +335,7 @@ object UpgradeRecommender {
             if (track.type == TrackType.HERO) entry.copies.forEach { it.busy = true }
             pickedTracks += track to finishAt
             // He stays with this builder's upgrade, so he comes back with the builder.
-            free += finishAt to withApprentice
+            free += finishAt to (withApprentice && home == null)
             free.sortBy { it.first }
         }
         return Recommendation(th, picks, now + clock, clock <= 0, statuses, workers)

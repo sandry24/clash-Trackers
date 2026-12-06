@@ -153,10 +153,10 @@ class UpgradeRecommenderTest {
         assertEquals(now + 4 * 3600L, run(e, builders = 1, now = now).picks.first().startAt)
     }
 
-    @Test fun theApprenticeGoesWithTheBuilderHeIsOn() {
-        // Two builders: one free now, one on a Cannon (with the Apprentice) until tomorrow.
+    @Test fun withEveryHeroAtItsTargetTheApprenticeGoesWithTheBuilderHeIsOn() {
+        // Two builders: one free now, one on a Cannon (with the Apprentice) until tomorrow. The heroes are done.
         val job = Job(JobCategory.BUILDER, JobSource.BUILDING, cannon, 2, remainingAtT0 = day, helperLinked = true)
-        val e = export(baseLevels + (cannon to listOf(3, 2)), listOf(job), mapOf(cannon to listOf(2)))
+        val e = export(baseLevels + (queen to listOf(10)) + (king to listOf(8)) + (cannon to listOf(3, 2)), listOf(job), mapOf(cannon to listOf(2)))
         val slot = ApprenticeSlot(freeAt = day, savingSec = 6 * 3600L, sessionAt = 3600L, period = 23 * 3600L)
         val picks = UpgradeRecommender.compute(data, e, 2, 0, { e.timestamp + it.remainingAtT0 }, apprentice = slot)!!.picks
         assertFalse(picks[0].withApprentice)
@@ -282,5 +282,29 @@ class UpgradeRecommenderTest {
         // The Cannon is at half already; the X-Bow still has a level to go.
         assertEquals(1000021, rec.picks[0].itemId)
         assertFalse(rec.picks[0].reason.filler)
+    }
+
+    @Test fun theApprenticeStaysOnTheHeroWithTheMostLeftAndBringsTheDateForward() {
+        // Level 6: 6 h every 23 h. Queen 5 d left (the most of any hero), King 2.5 d.
+        val slot = ApprenticeSlot(freeAt = null, savingSec = 6 * 3600L, sessionAt = 3600L, period = 23 * 3600L)
+        val e = export(baseLevels)
+        assertEquals(queen, UpgradeRecommender.apprenticeHero(data, e))
+        val rec = UpgradeRecommender.compute(data, e, 2, 0, { e.timestamp + it.remainingAtT0 }, apprentice = slot)!!
+        // Only the Queen's pick carries him, and she goes first (even before offense) so he is never idle.
+        val his = rec.picks.single { it.withApprentice }
+        assertEquals(queen, his.itemId)
+        assertEquals(queen, rec.picks[0].itemId)
+        assertEquals(slot.finish(his.startAt, his.seconds), his.finishAt)
+        // Work left 12.5 d: his sessions count as 6/23 of an extra builder, and the Queen's chain gets shorter, so the
+        // workload sets the date, earlier than the 6.25 d without him.
+        val rate = 6.0 / 23
+        assertEquals(Math.round(12.5 * day / (2 + rate)), rec.thReadyAt)
+        assertTrue(rec.thReadyAt < run(e).thReadyAt)
+        assertFalse(his.reason.critical)
+        // While he is busy on another upgrade until tomorrow, the Queen's level only gets his sessions from then.
+        val busy = UpgradeRecommender.compute(data, e, 2, 0, { e.timestamp + it.remainingAtT0 }, apprentice = slot.copy(freeAt = 2 * day))!!
+        val late = busy.picks.single { it.withApprentice }
+        assertEquals(slot.finish(late.startAt, late.seconds, joinAt = 2 * day), late.finishAt)
+        assertTrue(late.finishAt > his.finishAt)
     }
 }
