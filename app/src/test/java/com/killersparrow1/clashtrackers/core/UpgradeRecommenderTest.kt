@@ -171,7 +171,34 @@ class UpgradeRecommenderTest {
         assertNull(next.reason.catchUpBest)
     }
 
-    @Test fun newHeroesGetTheirOwnTrackWithTheDefaultTarget() {
+    @Test fun aCatchUpIsOnlyChosenWhenItEndsWhileAwake() {
+        // Archer Tower at 1 next to 5: its next level is 16 h. Cannon at 1 next to 4: 4 h. Cannon 4 -> 5: 30 h.
+        val d = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "1000009":{"k":"b","c":"d","n":[0,2],"l":[[3600,1,0,1],[57600,1,0,1],[3600,1,0,1],[3600,1,0,1],[3600,1,0,1]]},
+                "$cannon":{"k":"b","c":"d","n":[0,2],"l":[[3600,1,0,1],[14400,1,0,1],[108000,1,0,1],[108000,1,0,1],[108000,1,0,1]]}
+            }}""",
+        )
+        val now = LocalDateTime.of(2026, 11, 14, 8, 0).toEpochSecond(utc)
+        val sleep = SleepWindow(23 * 60, 7 * 60)
+        fun first(owned: Map<Int, List<Int>>, s: SleepWindow? = sleep) =
+            run(export(owned), builders = 1, now = now, sleep = s, d = d).picks.first()
+        // The Archer Tower would end at midnight, so the Cannon catch-up (ends 12:00) goes instead.
+        val a = first(mapOf(1000009 to listOf(5, 1), cannon to listOf(4, 1)))
+        assertEquals(cannon, a.itemId)
+        assertEquals(1, a.fromLevel)
+        assertEquals(4, a.reason.catchUpBest)
+        assertFalse(a.finishesInBedtime)
+        // No catch-up fits: the usual pick (Cannon 4 -> 5, ends 14:00 the next day), not a catch-up ending at night.
+        val b = first(mapOf(1000009 to listOf(5, 1), cannon to listOf(4, 4)))
+        assertEquals(cannon, b.itemId)
+        assertEquals(4, b.fromLevel)
+        assertNull(b.reason.catchUpBest)
+        // Without a bedtime the longest catch-up goes first.
+        assertEquals(1000009, first(mapOf(1000009 to listOf(5, 1), cannon to listOf(4, 1)), null).itemId)
+    }
+
+        @Test fun newHeroesGetTheirOwnTrackWithTheDefaultTarget() {
         val d = MaxData.fromJson(
             """{"maxTh":1,"items":{"$queen":{"k":"h","c":"a","n":null,"l":${levels(10, day)}},"28000099":{"k":"h","c":"a","n":null,"l":${levels(10, day)}}}}""",
         )

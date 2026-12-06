@@ -230,18 +230,23 @@ object UpgradeRecommender {
             fun best(e: Entry) = e.copies.maxOf { it.level }
             val all = candidates(list)
             val catchUp = all.filter { (e, c) -> c.level * 2 < best(e) }
-            val cands = catchUp.ifEmpty { all }
-            val longest = cands.maxOf { (e, c) -> e.secs(c.level) }
             fun ends(e: Entry, c: Copy) =
                 if (withApprentice && apprentice != null) apprentice.finish(startAt, e.secs(c.level)) else startAt + e.secs(c.level)
             fun awake(e: Entry, c: Copy) = sleep == null || !sleep.asleep(ends(e, c), zone)
-            val (entry, copy) = cands.filter { (e, c) -> awake(e, c) && e.secs(c.level) >= longest * BEDTIME_SLACK }.maxByOrNull { (e, c) -> e.secs(c.level) }
-                ?: cands.maxBy { (e, c) -> e.secs(c.level) }
+            // 1. The longest catch-up that ends while you are awake (there are usually short ones that fit).
+            // 2. Otherwise the usual pick: the longest upgrade, or one at least half as long that ends while awake.
+            // 3. Nothing ends while awake: the longest catch-up, else the longest upgrade (shown with "!").
+            val normal = all.filter { it !in catchUp }.ifEmpty { all }
+            val longest = normal.maxOf { (e, c) -> e.secs(c.level) }
+            val (entry, copy) = catchUp.filter { (e, c) -> awake(e, c) }.maxByOrNull { (e, c) -> e.secs(c.level) }
+                ?: normal.filter { (e, c) -> awake(e, c) && e.secs(c.level) >= longest * BEDTIME_SLACK }.maxByOrNull { (e, c) -> e.secs(c.level) }
+                ?: catchUp.maxByOrNull { (e, c) -> e.secs(c.level) }
+                ?: normal.maxBy { (e, c) -> e.secs(c.level) }
             val secs = entry.secs(copy.level)
             val reason = PickReason(
                 track, ideal(track, left0.getValue(track)), active.count { it == track },
                 critical = track.type == TrackType.HERO && left0.getValue(track) > 0 && left0.getValue(track) >= clock, filler = filler,
-                catchUpBest = if (catchUp.isNotEmpty()) best(entry) else null,
+                catchUpBest = if (catchUp.any { it.first === entry && it.second === copy }) best(entry) else null,
             )
             val finishAt = ends(entry, copy)
             picks += UpgradePick(entry.id, copy.level, copy.level + 1, secs, startAt, finishAt, !awake(entry, copy), reason, withApprentice)
