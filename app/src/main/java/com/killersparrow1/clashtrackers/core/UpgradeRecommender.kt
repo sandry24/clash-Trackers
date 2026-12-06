@@ -48,6 +48,8 @@ data class PickReason(
     val catchUpBest: Int? = null,
     /** Picked ahead of the balancing: the Laboratory building or offense, which always go first. */
     val priority: PickPriority? = null,
+    /** The group the balancing chose had nothing that ends while you are awake, so this group (also behind) went instead. */
+    val awakeInsteadOf: TrackId? = null,
 )
 
 enum class PickPriority { LAB, OFFENSE }
@@ -90,7 +92,8 @@ data class Recommendation(
  *  2. the hero whose chain sets the TH-ready date, or the hero the Apprentice stays on (so he is never idle);
  *  3. offense buildings, until they are all maxed;
  *  4. otherwise the track furthest below its share: a track with work X needs X / clock builders, and the track's
- *     count goes up before the next pick, so the picks spread over the tracks that are behind.
+ *     count goes up before the next pick, so the picks spread over the tracks that are behind. When nothing in that
+ *     track would end while you are awake, the next track behind that has such an upgrade goes instead.
  */
 object UpgradeRecommender {
     const val QUEEN = 28000001
@@ -119,6 +122,7 @@ object UpgradeRecommender {
     private const val BEDTIME_SLACK = 0.5
 
     private class Copy(val level: Int, var busy: Boolean)
+    private class Choice(val entry: Entry, val copy: Copy, val awake: Boolean, val catchUp: Boolean, val finishAt: Long)
     private class Entry(val id: Int, val item: MaxItem, val maxLevel: Int, val track: TrackId, val copies: MutableList<Copy>, val gold: GoldPassReduction) {
         fun secs(i: Int) = gold.reduce(item.steps[i].seconds, JobCategory.BUILDER)
         val total: Long = copies.size * (0 until maxLevel).sumOf { secs(it) }
@@ -282,9 +286,10 @@ object UpgradeRecommender {
             val criticalHero = behind.filter { it.type == TrackType.HERO && chain(it) > 0 && (chain(it) >= clock || it.heroId == home) }
                 .maxByOrNull { chain(it) }
             val offense = behind.firstOrNull { it.type == TrackType.OFFENSE }
-            val track: TrackId
+            var track: TrackId
             val filler: Boolean
             var priority: PickPriority? = null
+            var ranked = emptyList<TrackId>()
             if (labEntry != null) {
                 // 1. The Laboratory building whenever it can go up: it unlocks the next research levels.
                 track = labEntry.track
@@ -300,44 +305,65 @@ object UpgradeRecommender {
                 filler = false
                 priority = PickPriority.OFFENSE
             } else if (behind.isNotEmpty()) {
-                track = behind.maxWith(compareBy<TrackId>({ t -> ideal(t, left0.getValue(t)) - active.count { it == t } }, { t -> leftToTarget(t, byTrack.getValue(t)) }))
+                // 4. The track furthest behind; the others behind, in order, stand by for a bedtime switch.
+                ranked = behind.sortedWith(compareBy<TrackId>({ t -> ideal(t, left0.getValue(t)) - active.count { it == t } }, { t -> leftToTarget(t, byTrack.getValue(t)) }).reversed())
+                track = ranked.first()
                 filler = false
             } else {
                 // Everything is at its target: keep builders busy, non-filler work first, the most left first.
                 track = options.maxWith(compareBy<TrackId>({ it.type != TrackType.FILLER }, { t -> byTrack.getValue(t).sumOf { it.left() } }))
                 filler = true
             }
-            val list = if (priority == PickPriority.LAB) listOf(labEntry!!) else byTrack.getValue(track)
             // He goes on his hero's next level; with no hero left to do, on this builder's pick if he rides with it.
-            val withApprentice = if (home != null) priority != PickPriority.LAB && track.type == TrackType.HERO && track.heroId == home else rides
-            // Copies far behind their siblings (a new X-Bow at 1 next to ones at 5) go first, however short:
-            // the time-weighted target would otherwise be reached without them.
+            fun carries(t: TrackId) = if (home != null) priority != PickPriority.LAB && t.type == TrackType.HERO && t.heroId == home else rides
             fun best(e: Entry) = e.copies.maxOf { it.level }
-            val all = candidates(list)
-            val catchUp = all.filter { (e, c) -> c.level * 2 < best(e) }
-            fun ends(e: Entry, c: Copy) =
-                if (withApprentice && apprentice != null) apprentice.finish(startAt, e.secs(c.level), joinAt = apprentice.freeAt ?: startAt)
-                else startAt + e.secs(c.level)
-            fun awake(e: Entry, c: Copy) = sleep == null || !sleep.asleep(ends(e, c), zone)
-            // 1. The longest catch-up that ends while you are awake (there are usually short ones that fit).
-            // 2. Otherwise the usual pick: the longest upgrade, or one at least half as long that ends while awake.
-            // 3. Nothing ends while awake: the longest ordinary upgrade (shown with "!"); the catch-ups wait for a slot that fits.
-            // Longer first; equal times go to the costlier one (Inferno before X-Bow before Air Defense at 78 h).
-            val byLength = compareBy<Pair<Entry, Copy>>({ (e, c) -> e.secs(c.level) }, { (e, c) -> e.item.steps[c.level].cost })
-            val normal = all.filter { it !in catchUp }.ifEmpty { all }
-            val longest = normal.maxOf { (e, c) -> e.secs(c.level) }
-            val (entry, copy) = catchUp.filter { (e, c) -> awake(e, c) }.maxWithOrNull(byLength)
-                ?: normal.filter { (e, c) -> awake(e, c) && e.secs(c.level) >= longest * BEDTIME_SLACK }.maxWithOrNull(byLength)
-                ?: normal.maxWith(byLength)
+            /** The pick within a track's [list]. */
+            fun choose(list: List<Entry>, withApprentice: Boolean): Choice {
+                // Copies far behind their siblings (a new X-Bow at 1 next to ones at 5) go first, however short:
+                // the time-weighted target would otherwise be reached without them.
+                val all = candidates(list)
+                val catchUp = all.filter { (e, c) -> c.level * 2 < best(e) }
+                fun ends(e: Entry, c: Copy) =
+                    if (withApprentice && apprentice != null) apprentice.finish(startAt, e.secs(c.level), joinAt = apprentice.freeAt ?: startAt)
+                    else startAt + e.secs(c.level)
+                fun awake(e: Entry, c: Copy) = sleep == null || !sleep.asleep(ends(e, c), zone)
+                // 1. The longest catch-up that ends while you are awake (there are usually short ones that fit).
+                // 2. Otherwise the usual pick: the longest upgrade, or one at least half as long that ends while awake.
+                // 3. Nothing ends while awake: the longest ordinary upgrade (shown with "!"); the catch-ups wait for a slot that fits.
+                // Longer first; equal times go to the costlier one (Inferno before X-Bow before Air Defense at 78 h).
+                val byLength = compareBy<Pair<Entry, Copy>>({ (e, c) -> e.secs(c.level) }, { (e, c) -> e.item.steps[c.level].cost })
+                val normal = all.filter { it !in catchUp }.ifEmpty { all }
+                val longest = normal.maxOf { (e, c) -> e.secs(c.level) }
+                val (entry, copy) = catchUp.filter { (e, c) -> awake(e, c) }.maxWithOrNull(byLength)
+                    ?: normal.filter { (e, c) -> awake(e, c) && e.secs(c.level) >= longest * BEDTIME_SLACK }.maxWithOrNull(byLength)
+                    ?: normal.maxWith(byLength)
+                return Choice(entry, copy, awake(entry, copy), catchUp.any { it.first === entry && it.second === copy }, ends(entry, copy))
+            }
+            var withApprentice = carries(track)
+            var choice = choose(if (priority == PickPriority.LAB) listOf(labEntry!!) else byTrack.getValue(track), withApprentice)
+            var awakeInsteadOf: TrackId? = null
+            if (!choice.awake && ranked.size > 1) {
+                // Nothing in the chosen track ends while you are awake: the next track behind with an upgrade that does.
+                // Its work is needed before the next Town Hall anyway, and the skipped track stays behind for the next builder.
+                ranked.drop(1).firstNotNullOfOrNull { t -> choose(byTrack.getValue(t), carries(t)).takeIf { it.awake }?.let { t to it } }?.let { (t, c) ->
+                    awakeInsteadOf = track
+                    track = t
+                    withApprentice = carries(t)
+                    choice = c
+                }
+            }
+            val entry = choice.entry
+            val copy = choice.copy
             val secs = entry.secs(copy.level)
             val reason = PickReason(
                 track, ideal(track, left0.getValue(track)), active.count { it == track },
                 critical = track.type == TrackType.HERO && chain(track) > 0 && chain(track) >= clock, filler = filler,
-                catchUpBest = if (catchUp.any { it.first === entry && it.second === copy }) best(entry) else null,
+                catchUpBest = if (choice.catchUp) best(entry) else null,
                 priority = priority,
+                awakeInsteadOf = awakeInsteadOf,
             )
-            val finishAt = ends(entry, copy)
-            picks += UpgradePick(entry.id, copy.level, copy.level + 1, secs, startAt, finishAt, !awake(entry, copy), reason, withApprentice)
+            val finishAt = choice.finishAt
+            picks += UpgradePick(entry.id, copy.level, copy.level + 1, secs, startAt, finishAt, !choice.awake, reason, withApprentice)
             // The picked copy counts as done for the next picks, like a running upgrade.
             entry.copies[entry.copies.indexOf(copy)] = Copy(copy.level + 1, true)
             if (track.type == TrackType.HERO) entry.copies.forEach { it.busy = true }

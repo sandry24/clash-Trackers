@@ -326,4 +326,31 @@ class UpgradeRecommenderTest {
         assertEquals(king, hero(10, 10, 1))
         assertNull(hero(10, 10, 20))
     }
+
+    @Test fun whenNothingInTheTrackEndsWhileAwakeAnotherTrackBehindGoes() {
+        // Key defense (X-Bow, TH9): its next level takes 16 h, from 08:00 it ends at midnight. Cannon (other defenses,
+        // behind its 50%): 4 h, ends at 12:00. The key defenses are further behind, but the Cannon ends while awake.
+        val d = MaxData.fromJson(
+            """{"maxTh":9,"items":{
+                "1000021":{"k":"b","c":"d","n":null,"l":[[3600,1,0,9],[57600,1,0,9],[57600,1,0,9]]},
+                "$cannon":{"k":"b","c":"d","n":null,"l":[[14400,1,0,1],[14400,1,0,1],[14400,1,0,1],[14400,1,0,1]]}
+            }}""",
+        )
+        val now = LocalDateTime.of(2026, 11, 14, 8, 0).toEpochSecond(utc)
+        val e = VillageExport("#T", now, 9, 1, helpers = emptyList(), jobs = emptyList(), ownedLevels = mapOf(1000021 to listOf(1), cannon to listOf(1)))
+        val sleep = SleepWindow(23 * 60, 7 * 60)
+        val first = run(e, builders = 1, now = now, sleep = sleep, d = d).picks.first()
+        assertEquals(cannon, first.itemId)
+        assertFalse(first.finishesInBedtime)
+        assertEquals(TrackId(TrackType.KEY_DEFENSES), first.reason.awakeInsteadOf)
+        // Without a bedtime the key defense goes first.
+        val plain = run(e, builders = 1, now = now, d = d).picks.first()
+        assertEquals(1000021, plain.itemId)
+        assertNull(plain.reason.awakeInsteadOf)
+        // No other track behind has an upgrade ending while awake: the key defense anyway, with the "!".
+        val alone = VillageExport("#T", now, 9, 1, helpers = emptyList(), jobs = emptyList(), ownedLevels = mapOf(1000021 to listOf(1), cannon to listOf(3)))
+        val night = run(alone, builders = 1, now = now, sleep = sleep, d = d).picks.first()
+        assertEquals(1000021, night.itemId)
+        assertTrue(night.finishesInBedtime)
+    }
 }

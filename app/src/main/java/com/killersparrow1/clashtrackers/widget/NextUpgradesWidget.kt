@@ -300,6 +300,7 @@ object NextUpgradesUpdater {
 
     private fun reason(ctx: Context, pick: UpgradePick, rec: Recommendation, names: com.killersparrow1.clashtrackers.core.NameMap): String {
         val r = pick.reason
+        r.awakeInsteadOf?.let { return ctx.getString(R.string.next_reason_awake, trackLabel(ctx, it, names)) }
         r.catchUpBest?.let { return ctx.getString(R.string.next_reason_catchup, names.name(pick.itemId), it) }
         if (r.priority == PickPriority.LAB) return ctx.getString(R.string.next_reason_lab)
         if (r.priority == PickPriority.OFFENSE) {
