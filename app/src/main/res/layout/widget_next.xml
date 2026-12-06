@@ -60,10 +60,15 @@
     <TextView
         android:id="@+id/footer"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="16dp"
+        android:autoSizeMaxTextSize="10sp"
+        android:autoSizeMinTextSize="7sp"
+        android:autoSizeStepGranularity="1sp"
+        android:autoSizeTextType="uniform"
         android:ellipsize="end"
+        android:gravity="center_vertical"
+        android:maxLines="1"
         android:paddingTop="2dp"
-        android:singleLine="true"
         android:textColor="@color/w_sub"
         android:textSize="10sp" />
 </LinearLayout>

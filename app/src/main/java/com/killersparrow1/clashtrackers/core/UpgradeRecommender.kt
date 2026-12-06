@@ -6,7 +6,14 @@ import java.time.ZoneId
  * Groups of builder work the recommender balances. Every item is placed from the bundled data (kind and category),
  * so new Town Halls, buildings and heroes are picked up without code changes.
  */
-enum class TrackType { HERO, OFFENSE, STORAGES, DEFENSES, OTHER, FILLER }
+enum class TrackType {
+    HERO, OFFENSE, STORAGES,
+    /** Air Defense and every defense that unlocks at TH9 or later (X-Bow, Inferno, Eagle, Scattershot, ...). */
+    KEY_DEFENSES,
+    /** The other defenses and traps. */
+    DEFENSES,
+    OTHER, FILLER,
+}
 
 /** One track: a single hero (each hero is its own chain, one builder at a time) or a whole group. */
 data class TrackId(val type: TrackType, val heroId: Int? = null)
@@ -39,7 +46,11 @@ data class PickReason(
     val filler: Boolean = false,
     /** A copy far behind the others of its kind (below half the best one's level, which is this): it goes first. */
     val catchUpBest: Int? = null,
+    /** Picked ahead of the balancing: the Laboratory building or offense, which always go first. */
+    val priority: PickPriority? = null,
 )
+
+enum class PickPriority { LAB, OFFENSE }
 
 data class UpgradePick(
     val itemId: Int,
@@ -72,10 +83,14 @@ data class Recommendation(
  * at the same time. Running upgrades count as done (their builder is busy anyway). Walls, the laboratory's research,
  * pets, hero equipment and the Town Hall itself are left out.
  *
- * The plan: every track has a target share of its upgrade time. The clock is the longer of (all work left to the
- * targets / builders) and the longest hero chain, since a hero takes one builder at a time. A track with work X and
- * a deadline fraction f needs X / (clock * f) builders; the pick goes to the track furthest below that, and the
- * track's count goes up before the next pick, so the three picks spread over the tracks that are behind.
+ * The plan (a semi-rush): every track has a target share of its upgrade time. The clock is the longer of (all work
+ * left to the targets / builders) and the longest hero chain, since a hero takes one builder at a time.
+ * Each free builder takes, in order:
+ *  1. the Laboratory building, whenever it can be upgraded;
+ *  2. the hero whose chain sets the TH-ready date;
+ *  3. offense buildings, until they are all maxed;
+ *  4. otherwise the track furthest below its share: a track with work X needs X / clock builders, and the track's
+ *     count goes up before the next pick, so the picks spread over the tracks that are behind.
  */
 object UpgradeRecommender {
     const val QUEEN = 28000001
@@ -84,6 +99,10 @@ object UpgradeRecommender {
     private const val CRAFTING_STATION = 1000097
     private val STORAGES = setOf(1000003, 1000005, 1000024)
     private const val TRAP_IDS_FROM = 12_000_000
+    private const val LABORATORY = 1000007
+    private const val AIR_DEFENSE = 1000012
+    /** Defenses that unlock at this Town Hall or later are key defenses (with [AIR_DEFENSE]). */
+    const val KEY_DEFENSE_FROM_TH = 9
 
     /** Targets per track. Heroes not listed (also future ones) use [DEFAULT_HERO_TARGET]. */
     val HERO_TARGETS = mapOf(QUEEN to 1.0, WARDEN to 1.0)
@@ -91,13 +110,11 @@ object UpgradeRecommender {
     val TARGETS = mapOf(
         TrackType.OFFENSE to 1.0,
         TrackType.STORAGES to 1.0,
-        TrackType.DEFENSES to 0.75,
+        TrackType.KEY_DEFENSES to 1.0,
+        TrackType.DEFENSES to 0.5,
         TrackType.OTHER to 0.75,
         TrackType.FILLER to 0.0,
     )
-    /** Offense should be done in the first 40% of the run to the next Town Hall. */
-    val DEADLINES = mapOf(TrackType.OFFENSE to 0.4)
-
     /** A candidate within this share of the longest one may be chosen instead of it when it ends outside bedtime. */
     private const val BEDTIME_SLACK = 0.5
 
@@ -115,7 +132,11 @@ object UpgradeRecommender {
             'b' -> when {
                 id in STORAGES -> TrackType.STORAGES
                 item.category == 'a' -> TrackType.OFFENSE
-                item.category == 'd' || item.category == 'c' -> TrackType.DEFENSES
+                // Crafted defense modules belong to the Crafting Station (TH17), a key defense.
+                item.category == 'c' -> TrackType.KEY_DEFENSES
+                item.category == 'd' ->
+                    if (id == AIR_DEFENSE || (item.steps.firstOrNull()?.townHall ?: 0) >= KEY_DEFENSE_FROM_TH) TrackType.KEY_DEFENSES
+                    else TrackType.DEFENSES
                 item.category == 'p' && id >= TRAP_IDS_FROM -> TrackType.DEFENSES
                 item.category == 'r' -> TrackType.FILLER
                 else -> TrackType.OTHER
@@ -181,7 +202,7 @@ object UpgradeRecommender {
         val heroMax = left0.filterKeys { it.type == TrackType.HERO }.values.maxOrNull() ?: 0L
         val clock = maxOf(left0.filterKeys { it.type != TrackType.FILLER }.values.sum() / workers, heroMax)
         fun ideal(track: TrackId, left: Long): Double =
-            if (track.type == TrackType.FILLER || clock <= 0) 0.0 else left / (clock * (DEADLINES[track.type] ?: 1.0))
+            if (track.type == TrackType.FILLER || clock <= 0) 0.0 else left.toDouble() / clock
 
         val statuses = byTrack.map { (k, v) ->
             val total = v.sumOf { it.total }
@@ -214,9 +235,28 @@ object UpgradeRecommender {
             val options = byTrack.keys.filter { t -> candidates(byTrack.getValue(t)).isNotEmpty() }
             if (options.isEmpty()) break
             val behind = options.filter { leftToTarget(it, byTrack.getValue(it)) > 0 && it.type != TrackType.FILLER }
+            val labEntry = entries.firstOrNull { it.id == LABORATORY && candidates(listOf(it)).isNotEmpty() }
+            val criticalHero = behind.filter { it.type == TrackType.HERO && left0.getValue(it) > 0 && left0.getValue(it) >= clock }
+                .maxByOrNull { left0.getValue(it) }
+            val offense = behind.firstOrNull { it.type == TrackType.OFFENSE }
             val track: TrackId
             val filler: Boolean
-            if (behind.isNotEmpty()) {
+            var priority: PickPriority? = null
+            if (labEntry != null) {
+                // 1. The Laboratory building whenever it can go up: it unlocks the next research levels.
+                track = labEntry.track
+                filler = false
+                priority = PickPriority.LAB
+            } else if (criticalHero != null) {
+                // 2. The hero that sets the TH-ready date never waits.
+                track = criticalHero
+                filler = false
+            } else if (offense != null) {
+                // 3. Offense before anything else.
+                track = offense
+                filler = false
+                priority = PickPriority.OFFENSE
+            } else if (behind.isNotEmpty()) {
                 track = behind.maxWith(compareBy<TrackId>({ t -> ideal(t, left0.getValue(t)) - active.count { it == t } }, { t -> leftToTarget(t, byTrack.getValue(t)) }))
                 filler = false
             } else {
@@ -224,7 +264,7 @@ object UpgradeRecommender {
                 track = options.maxWith(compareBy<TrackId>({ it.type != TrackType.FILLER }, { t -> byTrack.getValue(t).sumOf { it.left() } }))
                 filler = true
             }
-            val list = byTrack.getValue(track)
+            val list = if (priority == PickPriority.LAB) listOf(labEntry!!) else byTrack.getValue(track)
             // Copies far behind their siblings (a new X-Bow at 1 next to ones at 5) go first, however short:
             // the time-weighted target would otherwise be reached without them.
             fun best(e: Entry) = e.copies.maxOf { it.level }
@@ -248,6 +288,7 @@ object UpgradeRecommender {
                 track, ideal(track, left0.getValue(track)), active.count { it == track },
                 critical = track.type == TrackType.HERO && left0.getValue(track) > 0 && left0.getValue(track) >= clock, filler = filler,
                 catchUpBest = if (catchUp.any { it.first === entry && it.second === copy }) best(entry) else null,
+                priority = priority,
             )
             val finishAt = ends(entry, copy)
             picks += UpgradePick(entry.id, copy.level, copy.level + 1, secs, startAt, finishAt, !awake(entry, copy), reason, withApprentice)

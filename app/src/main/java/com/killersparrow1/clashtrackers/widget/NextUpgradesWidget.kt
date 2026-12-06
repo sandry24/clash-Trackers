@@ -25,6 +25,7 @@ import com.killersparrow1.clashtrackers.core.FinishLabel
 import com.killersparrow1.clashtrackers.core.Recommendation
 import com.killersparrow1.clashtrackers.core.TimerEngine
 import com.killersparrow1.clashtrackers.core.TrackId
+import com.killersparrow1.clashtrackers.core.PickPriority
 import com.killersparrow1.clashtrackers.core.TrackType
 import com.killersparrow1.clashtrackers.core.UpgradePick
 import com.killersparrow1.clashtrackers.core.UpgradeRecommender
@@ -211,16 +212,23 @@ object NextUpgradesUpdater {
             }
         }
 
-        // Track shares: heroes together (by upgrade time), then the groups that have work at this Town Hall.
+        // Track shares: heroes together (by upgrade time), then the groups still short of their target at this Town Hall.
+        // One line: finished groups drop out and the text shrinks to fit (down to 7sp) before it is cut.
         val parts = mutableListOf<String>()
         val heroes = rec.tracks.filter { it.id.type == TrackType.HERO && it.total > 0 }
         if (heroes.isNotEmpty()) {
             val total = heroes.sumOf { it.total }.toDouble()
             parts += "${ctx.getString(R.string.next_track_heroes)} ${(heroes.sumOf { it.done * it.total } / total * 100).toInt()}%"
         }
-        for (type in listOf(TrackType.OFFENSE, TrackType.DEFENSES, TrackType.STORAGES, TrackType.OTHER)) {
-            val s = rec.tracks.firstOrNull { it.id.type == type && it.total > 0 } ?: continue
-            parts += "${trackLabel(ctx, s.id, names)} ${(s.done * 100).toInt()}%"
+        val short = mapOf(
+            TrackType.OFFENSE to R.string.next_track_offense,
+            TrackType.KEY_DEFENSES to R.string.next_track_key_short,
+            TrackType.DEFENSES to R.string.next_track_defenses_short,
+            TrackType.STORAGES to R.string.next_track_storages,
+        )
+        for ((type, label) in short) {
+            val s = rec.tracks.firstOrNull { it.id.type == type && it.total > 0 && it.leftToTarget > 0 } ?: continue
+            parts += "${ctx.getString(label)} ${(s.done * 100).toInt()}%"
         }
         apprenticeLine(ctx, apprentice, rec, names, now, zone, locale, use24h)?.let {
             rv.setViewVisibility(R.id.apprentice, View.VISIBLE)
@@ -292,6 +300,11 @@ object NextUpgradesUpdater {
     private fun reason(ctx: Context, pick: UpgradePick, rec: Recommendation, names: com.killersparrow1.clashtrackers.core.NameMap): String {
         val r = pick.reason
         r.catchUpBest?.let { return ctx.getString(R.string.next_reason_catchup, names.name(pick.itemId), it) }
+        if (r.priority == PickPriority.LAB) return ctx.getString(R.string.next_reason_lab)
+        if (r.priority == PickPriority.OFFENSE) {
+            val offense = rec.tracks.firstOrNull { it.id == r.track }
+            return ctx.getString(R.string.next_reason_offense, ((offense?.done ?: 0.0) * 100).toInt())
+        }
         if (r.filler) return ctx.getString(R.string.next_reason_filler)
         if (r.critical) return ctx.getString(R.string.next_reason_critical)
         val label = trackLabel(ctx, r.track, names)
@@ -305,6 +318,7 @@ object NextUpgradesUpdater {
         TrackType.HERO -> track.heroId?.let { names.name(it) } ?: ctx.getString(R.string.next_track_heroes)
         TrackType.OFFENSE -> ctx.getString(R.string.next_track_offense)
         TrackType.STORAGES -> ctx.getString(R.string.next_track_storages)
+        TrackType.KEY_DEFENSES -> ctx.getString(R.string.next_track_key)
         TrackType.DEFENSES -> ctx.getString(R.string.next_track_defenses)
         TrackType.OTHER -> ctx.getString(R.string.next_track_other)
         TrackType.FILLER -> ctx.getString(R.string.next_track_filler)

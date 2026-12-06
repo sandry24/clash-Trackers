@@ -49,7 +49,14 @@ class UpgradeRecommenderTest {
         assertEquals(TrackType.HERO, UpgradeRecommender.trackOf(28000099, item('h', 'a')))
         assertEquals(TrackType.OFFENSE, UpgradeRecommender.trackOf(armyCamp, item('b', 'a')))
         assertEquals(TrackType.DEFENSES, UpgradeRecommender.trackOf(cannon, item('b', 'd')))
-        assertEquals(TrackType.DEFENSES, UpgradeRecommender.trackOf(1000100, item('b', 'c')))
+        assertEquals(TrackType.KEY_DEFENSES, UpgradeRecommender.trackOf(1000100, item('b', 'c')))
+        // Key defenses: Air Defense, and every defense that unlocks at TH9 or later (from the data).
+        fun defense(unlockTh: Int) = MaxItem('b', null, listOf(MaxStep(3600, 1, 0, unlockTh)), 'd')
+        assertEquals(TrackType.KEY_DEFENSES, UpgradeRecommender.trackOf(1000012, defense(4)))
+        assertEquals(TrackType.KEY_DEFENSES, UpgradeRecommender.trackOf(1000021, defense(9)))
+        assertEquals(TrackType.KEY_DEFENSES, UpgradeRecommender.trackOf(1000999, defense(20)))
+        assertEquals(TrackType.DEFENSES, UpgradeRecommender.trackOf(1000013, defense(3)))
+        assertEquals(TrackType.DEFENSES, UpgradeRecommender.trackOf(1000032, defense(8)))
         assertEquals(TrackType.DEFENSES, UpgradeRecommender.trackOf(12000005, item('b', 'p')))
         assertEquals(TrackType.STORAGES, UpgradeRecommender.trackOf(1000005, item('b', 'r')))
         assertEquals(TrackType.FILLER, UpgradeRecommender.trackOf(goldMine, item('b', 'r')))
@@ -63,20 +70,22 @@ class UpgradeRecommenderTest {
         assertNull(UpgradeRecommender.trackOf(1000044, item('B', 'd')))
     }
 
-    @Test fun picksSpreadOverTheTracksThatAreBehind() {
-        // Left to target: Queen 5 d (100%), King 2.5 d (75%), Cannons 7 d (75% of 20 d), Army Camp 3 d (100%).
-        // Clock = 17.5 d / 2 builders = 8.75 d. Offense needs 3 / (8.75 * 0.4) = 0.86 builders, defenses 0.8, Queen 0.57.
+    @Test fun offenseFirstThenPicksSpreadOverTheTracksThatAreBehind() {
+        // Left to target: Queen 5 d (100%), King 2.5 d (75%), Cannons 2 d (50% of 20 d), Army Camp 3 d (100%).
+        // Clock = 12.5 d / 2 builders = 6.25 d. Queen needs 5 / 6.25 = 0.8 builders, King 0.4, Cannons 0.32.
         val rec = run(export(baseLevels))
         assertEquals(3, rec.picks.size)
+        // Offense goes before everything else.
         assertEquals(armyCamp, rec.picks[0].itemId)
-        assertEquals(TrackType.OFFENSE, rec.picks[0].reason.track.type)
-        assertEquals(cannon, rec.picks[1].itemId)
-        assertEquals(0, rec.picks[1].reason.activeBuilders) // nobody on defenses yet
-        // The third waits for the first builder back (the Army Camp, after a day) and goes to the Queen.
-        assertEquals(queen, rec.picks[2].itemId)
+        assertEquals(PickPriority.OFFENSE, rec.picks[0].reason.priority)
+        // The Army Camp is taken, so the other builder goes to the track furthest behind: the Queen.
+        assertEquals(queen, rec.picks[1].itemId)
+        assertEquals(0L, rec.picks[1].startAt)
+        assertNull(rec.picks[1].reason.priority)
+        // The third waits for the first builder back (the Army Camp, after a day) and goes to the King.
+        assertEquals(king, rec.picks[2].itemId)
         assertEquals(day, rec.picks[2].startAt)
-        assertEquals(5, rec.picks[2].fromLevel)
-        assertEquals((8.75 * day).toLong(), rec.thReadyAt)
+        assertEquals((6.25 * day).toLong(), rec.thReadyAt)
         assertFalse(rec.ready)
         // Nothing from the Town Hall, the lab or the walls.
         assertTrue(rec.picks.none { it.itemId in setOf(1000001, 26000000, 1000010) })
@@ -160,14 +169,14 @@ class UpgradeRecommenderTest {
     }
 
         @Test fun aCopyFarBehindItsSiblingsGoesFirst() {
-        // Only defenses are behind. The Cannon at 1 is below half of the one at 4, so it goes before it.
-        val owned = mapOf(queen to listOf(10), king to listOf(10), cannon to listOf(4, 1), armyCamp to listOf(5), goldMine to listOf(3))
+        // Only defenses are behind. The Cannon at 1 is below half of the one at 3, so it goes before it.
+        val owned = mapOf(queen to listOf(10), king to listOf(10), cannon to listOf(3, 1), armyCamp to listOf(5), goldMine to listOf(3))
         val picks = run(export(owned)).picks
         assertEquals(cannon, picks[0].itemId)
         assertEquals(1, picks[0].fromLevel)
-        assertEquals(4, picks[0].reason.catchUpBest)
-        // Once it is upgrading, the one at 4 is an ordinary pick.
-        val next = picks.first { it.itemId == cannon && it.fromLevel == 4 }
+        assertEquals(3, picks[0].reason.catchUpBest)
+        // Once it is upgrading, the one at 3 is an ordinary pick.
+        val next = picks.first { it.itemId == cannon && it.fromLevel == 3 }
         assertNull(next.reason.catchUpBest)
     }
 
@@ -211,14 +220,15 @@ class UpgradeRecommenderTest {
     }
 
         @Test fun equalTimesGoToTheCostlierUpgrade() {
-        // Air Defense (lower id) and Inferno Tower both take 78 h; the Inferno costs more, so it goes first.
+        // Air Defense (lower id) and Inferno Tower (both key defenses) take 78 h; the Inferno costs more, so it goes first.
         val d = MaxData.fromJson(
-            """{"maxTh":1,"items":{
-                "1000012":{"k":"b","c":"d","n":null,"l":[[3600,1,0,1],[280800,3800000,0,1]]},
-                "1000027":{"k":"b","c":"d","n":null,"l":[[3600,1,0,1],[280800,4500000,0,1]]}
+            """{"maxTh":10,"items":{
+                "1000012":{"k":"b","c":"d","n":null,"l":[[3600,1,0,10],[280800,3800000,0,10]]},
+                "1000027":{"k":"b","c":"d","n":null,"l":[[3600,1,0,10],[280800,4500000,0,10]]}
             }}""",
         )
-        val picks = run(export(mapOf(1000012 to listOf(1), 1000027 to listOf(1))), builders = 2, d = d).picks
+        val e = VillageExport("#T", 0, 10, 2, helpers = emptyList(), jobs = emptyList(), ownedLevels = mapOf(1000012 to listOf(1), 1000027 to listOf(1)))
+        val picks = run(e, builders = 2, d = d).picks
         assertEquals(listOf(1000027, 1000012), picks.map { it.itemId })
     }
 
@@ -233,5 +243,44 @@ class UpgradeRecommenderTest {
         // Each hero takes one builder at most: with 3 builders only two picks are heroes, one each.
         val picks = run(export(mapOf(queen to listOf(5), 28000099 to listOf(3))), builders = 3, d = d).picks
         assertEquals(picks.map { it.itemId }.distinct().size, picks.size)
+    }
+
+    @Test fun theLabGoesFirstWheneverItCanBeUpgraded() {
+        val lab = 1000007
+        val d = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "$queen":{"k":"h","c":"a","n":null,"l":${levels(10, day)}},
+                "$armyCamp":{"k":"b","c":"a","n":null,"l":${levels(5, day)}},
+                "$lab":{"k":"b","c":"a","n":null,"l":${levels(5, day / 2)}}
+            }}""",
+        )
+        // Queen 5 d left, the most of any chain (clock = max(9.5 d / 3, 5 d)): she sets the TH-ready date.
+        val owned = mapOf(queen to listOf(5), armyCamp to listOf(2), lab to listOf(2))
+        val picks = run(export(owned), builders = 3, d = d).picks
+        // 1. Lab, 2. the hero that sets the date, 3. offense.
+        assertEquals(listOf(lab, queen, armyCamp), picks.map { it.itemId })
+        assertEquals(PickPriority.LAB, picks[0].reason.priority)
+        assertTrue(picks[1].reason.critical)
+        assertEquals(PickPriority.OFFENSE, picks[2].reason.priority)
+        // While the Lab is upgrading it is not suggested again.
+        val job = Job(JobCategory.BUILDER, JobSource.BUILDING, lab, 2, remainingAtT0 = day, helperLinked = false)
+        val busy = run(export(owned + (lab to listOf(3)), listOf(job), mapOf(lab to listOf(2))), builders = 3, d = d).picks
+        assertTrue(busy.none { it.itemId == lab && it.startAt == 0L })
+    }
+
+    @Test fun keyDefensesAreMaxedAndTheOthersGoHalfway() {
+        val d = MaxData.fromJson(
+            """{"maxTh":9,"items":{
+                "1000021":{"k":"b","c":"d","n":null,"l":[[3600,1,0,9],[3600,1,0,9]]},
+                "$cannon":{"k":"b","c":"d","n":null,"l":[[3600,1,0,1],[3600,1,0,1]]}
+            }}""",
+        )
+        val e = VillageExport("#T", 0, 9, 2, helpers = emptyList(), jobs = emptyList(), ownedLevels = mapOf(1000021 to listOf(1), cannon to listOf(1)))
+        val rec = run(e, d = d)
+        assertEquals(1.0, rec.tracks.single { it.id.type == TrackType.KEY_DEFENSES }.target, 1e-9)
+        assertEquals(0.5, rec.tracks.single { it.id.type == TrackType.DEFENSES }.target, 1e-9)
+        // The Cannon is at half already; the X-Bow still has a level to go.
+        assertEquals(1000021, rec.picks[0].itemId)
+        assertFalse(rec.picks[0].reason.filler)
     }
 }
