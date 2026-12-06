@@ -74,6 +74,11 @@ data class PlanConfig(
     val awakeSwitch: Boolean = true,
     /** A copy below half the level of its best sibling goes first. */
     val catchUp: Boolean = true,
+    /**
+     * Heroes on a break (CWL, a war): never suggested, and the Apprentice works elsewhere. Their levels still count for
+     * the TH-ready date, since they are still needed.
+     */
+    val heroBreaks: Set<Int> = emptySet(),
 ) {
     fun target(track: TrackId): Double =
         if (track.type == TrackType.HERO) heroTargets[track.heroId] ?: defaultHeroTarget
@@ -189,7 +194,7 @@ object UpgradeRecommender {
     private fun townHall(data: MaxData, export: VillageExport): Int? =
         export.townHallLevel?.coerceIn(1, data.maxTownHall.coerceAtLeast(1))
 
-    private fun buildEntries(data: MaxData, export: VillageExport, th: Int, goldPass: GoldPassReduction): MutableList<Entry> {
+    private fun buildEntries(data: MaxData, export: VillageExport, th: Int, goldPass: GoldPassReduction, config: PlanConfig): MutableList<Entry> {
         val entries = mutableListOf<Entry>()
         for ((id, item) in data.items) {
             val type = trackOf(id, item) ?: continue
@@ -204,6 +209,8 @@ object UpgradeRecommender {
             val copies = levels.map { Copy(it.coerceAtMost(maxLevel), false) }.toMutableList()
             // A hero you have not unlocked comes with the Hero Hall, not from a builder.
             if (type == TrackType.HERO) copies.filter { it.level == 0 }.forEach { it.busy = true }
+            // A hero on a break is not suggested.
+            if (type == TrackType.HERO && id in config.heroBreaks) copies.forEach { it.busy = true }
             for (real in export.upgradingLevels[id].orEmpty()) copies.firstOrNull { !it.busy && it.level == (real + 1).coerceAtMost(maxLevel) }?.let { it.busy = true; it.running = true }
             val track = TrackId(type, if (type == TrackType.HERO) id else null)
             entries += Entry(id, item, maxLevel, track, copies, goldPass)
@@ -230,7 +237,7 @@ object UpgradeRecommender {
      */
     private fun homeHero(entries: List<Entry>, config: PlanConfig): Int? {
         val behind = entries
-            .filter { it.track.type == TrackType.HERO && it.copies.any { c -> c.level > 0 } }
+            .filter { it.track.type == TrackType.HERO && it.id !in config.heroBreaks && it.copies.any { c -> c.level > 0 } }
             .associate { it.id to leftToTarget(it.track, listOf(it), config) }
             .filterValues { it > 0 }
         return APPRENTICE_HEROES.firstOrNull { it in behind } ?: behind.maxByOrNull { it.value }?.key
@@ -245,7 +252,7 @@ object UpgradeRecommender {
     ): Int? {
         if (!config.apprenticeOnHeroes) return null
         val th = townHall(data, export) ?: return null
-        return homeHero(buildEntries(data, export, th, goldPass), config)
+        return homeHero(buildEntries(data, export, th, goldPass, config), config)
     }
 
     /**
@@ -273,7 +280,7 @@ object UpgradeRecommender {
         if (data.items.isEmpty() || export.ownedLevels.isEmpty()) return null
         val workers = builders.coerceAtLeast(1)
 
-        val entries = buildEntries(data, export, th, goldPass)
+        val entries = buildEntries(data, export, th, goldPass, config)
         if (entries.isEmpty()) return null
         val byTrack = entries.groupBy { it.track }
         val left0 = byTrack.mapValues { (k, v) -> leftToTarget(k, v, config) }

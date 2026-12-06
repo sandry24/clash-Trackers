@@ -456,6 +456,9 @@
     <string name="upgrades_targets_hint">How far each group should get before the next Town Hall, as a share of its upgrade time at this Town Hall. You\'re TH-ready when every group reaches its target.</string>
     <string name="upgrades_track_value">%1$d%% · target %2$d%%</string>
     <string name="upgrades_priorities_title">Priorities</string>
+    <string name="upgrades_breaks_title">Hero break</string>
+    <string name="upgrades_breaks_hint">For CWL or a war. A hero on a break isn\'t suggested and the Apprentice works elsewhere. Its levels still count toward the TH-ready date. Turn it off when you\'re done.</string>
+    <string name="upgrades_break_on">On a break: not suggested</string>
     <string name="upgrades_lab_first">Lab and Hero Hall first</string>
     <string name="upgrades_lab_first_sub">Upgrade the Laboratory and the Hero Hall whenever they can go up.</string>
     <string name="upgrades_offense_first">Offense first</string>

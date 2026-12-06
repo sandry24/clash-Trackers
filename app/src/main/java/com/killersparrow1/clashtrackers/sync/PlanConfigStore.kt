@@ -16,6 +16,8 @@ object PlanConfigStore {
     private const val PREFS = "plan_config"
     private const val HERO = "hero."
     private const val TRACK = "track."
+    /** Heroes on a break, by id. */
+    private const val BREAKS = "hero_breaks"
 
     /** Bumped on every save so screens that read it redraw. */
     var version by mutableIntStateOf(0)
@@ -42,6 +44,7 @@ object PlanConfigStore {
             apprenticeOnHeroes = p.getBoolean("apprentice_heroes", d.apprenticeOnHeroes),
             awakeSwitch = p.getBoolean("awake_switch", d.awakeSwitch),
             catchUp = p.getBoolean("catch_up", d.catchUp),
+            heroBreaks = p.getStringSet(BREAKS, null).orEmpty().mapNotNull { it.toIntOrNull() }.toSet(),
         )
     }
 
@@ -54,6 +57,7 @@ object PlanConfigStore {
             .putBoolean("apprentice_heroes", config.apprenticeOnHeroes)
             .putBoolean("awake_switch", config.awakeSwitch)
             .putBoolean("catch_up", config.catchUp)
+            .putStringSet(BREAKS, config.heroBreaks.map { it.toString() }.toSet())
             .apply()
         version++
     }

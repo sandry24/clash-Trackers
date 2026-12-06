@@ -451,4 +451,17 @@ class UpgradeRecommenderTest {
         assertEquals(33 * hour, busy.firstSession(20 * hour))
         assertEquals(44 * hour, busy.finish(20 * hour, 30 * hour, joinAt = 20 * hour))
     }
+
+    @Test fun aHeroOnABreakIsNotSuggestedButStillCountsForTheDate() {
+        val e = export(baseLevels)
+        val normal = run(e, builders = 3)
+        assertTrue(normal.picks.any { it.itemId == queen })
+        val config = PlanConfig(heroBreaks = setOf(queen))
+        val paused = UpgradeRecommender.compute(data, e, 3, 0, { e.timestamp + it.remainingAtT0 }, sleep = null, zone = utc, config = config)!!
+        assertTrue(paused.picks.none { it.itemId == queen })
+        assertEquals(normal.thReadyAt, paused.thReadyAt)
+        // The Apprentice goes to the next hero instead of waiting for her.
+        assertEquals(queen, UpgradeRecommender.apprenticeHero(data, e))
+        assertEquals(king, UpgradeRecommender.apprenticeHero(data, e, config = config))
+    }
 }

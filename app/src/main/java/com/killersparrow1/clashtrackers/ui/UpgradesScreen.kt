@@ -107,6 +107,20 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
                 }
             }
         }
+        item(key = "breaks") {
+            SectionCard(stringResource(R.string.upgrades_breaks_title)) {
+                Text(stringResource(R.string.upgrades_breaks_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Unlocked heroes (and any still on a break).
+                val heroes = rec.tracks.filter { it.id.type == TrackType.HERO && (it.done > 0 || it.id.heroId in config.heroBreaks) }
+                for (hero in heroes) {
+                    val id = hero.id.heroId ?: continue
+                    val onBreak = id in config.heroBreaks
+                    ToggleRow(NextUpgradesText.trackLabel(context, hero.id, names), if (onBreak) stringResource(R.string.upgrades_break_on) else null, onBreak) {
+                        save(config.copy(heroBreaks = if (it) config.heroBreaks + id else config.heroBreaks - id))
+                    }
+                }
+            }
+        }
         item(key = "targets") {
             SectionCard(stringResource(R.string.upgrades_targets_title)) {
                 Text(stringResource(R.string.upgrades_targets_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -194,11 +208,15 @@ private fun TrackRow(label: String, status: TrackStatus, onTarget: (Int) -> Unit
 }
 
 @Composable
-private fun Toggle(title: Int, sub: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun Toggle(title: Int, sub: Int, checked: Boolean, onChange: (Boolean) -> Unit) =
+    ToggleRow(stringResource(title), stringResource(sub), checked, onChange)
+
+@Composable
+private fun ToggleRow(title: String, sub: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
-            Text(stringResource(sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onChange)
     }
