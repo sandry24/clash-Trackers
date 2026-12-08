@@ -83,8 +83,9 @@ object ApprenticePlanner {
      * [linkKey]: the builder job he is linked to (export or in-app link). [jobFinish] gives a job's finish time.
      * [idleBuilders]: builders free right now; when there are none and nothing was planned for him, he is pointed at the
      * running upgrade with the most time left instead of waiting for a builder.
-     * [hero]: the hero he stays on ([UpgradeRecommender.apprenticeHero]); while that hero is upgrading he is meant for it,
-     * otherwise for its next level (the badged pick). An upgrade he is already assigned to is never taken from him.
+     * [hero]: the hero he should be on ([UpgradeRecommender.apprenticeHero]: the bottleneck hero, or one being upgraded);
+     * while it is upgrading he is meant for it, otherwise for its next level (the badged pick). An upgrade he is already
+     * assigned to is never taken from him.
      */
     fun resolve(
         export: VillageExport,
@@ -108,8 +109,9 @@ object ApprenticePlanner {
         val mode = if (readyAt <= now) ApprenticeMode.READY else ApprenticeMode.WAITING
         var target: Job?
         if (hero != null) {
-            // He stays on his hero: meant for its running upgrade, or (none running) for its next level, the badged pick.
-            target = running.firstOrNull { it.dataId == hero }
+            // He stays on his hero: meant for its running upgrade, or for its next level (the badged pick) when none is
+            // running or it ends before a whole session fits (the rest of that session would be lost).
+            target = running.firstOrNull { it.dataId == hero && jobFinish(it) - readyAt >= saving }
         } else {
             target = memory.targetKey?.let { key -> running.firstOrNull { it.key == key } }
             if (target == null && memory.pickItem != null) {

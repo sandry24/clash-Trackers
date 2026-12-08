@@ -475,7 +475,7 @@
     <string name="upgrades_offense_first">Offense first</string>
     <string name="upgrades_offense_first_sub">Army buildings go before defenses and storages. Off: they share builders like the other groups.</string>
     <string name="upgrades_apprentice_heroes">Apprentice on heroes</string>
-    <string name="upgrades_apprentice_heroes_sub">He stays on the Archer Queen, then the Grand Warden, then the hero most behind. Off: he goes with whichever builder he\'s on.</string>
+    <string name="upgrades_apprentice_heroes_sub">A hero that holds up the Town Hall date always gets him. Otherwise he stays on a hero that\'s upgrading, so it\'s back sooner. Off: he goes with the next upgrade.</string>
     <string name="upgrades_awake_switch">Finish while awake</string>
     <string name="upgrades_awake_switch_sub">When nothing in the chosen group ends while you\'re awake, take another group that\'s behind.</string>
     <string name="upgrades_catch_up">Catch up new buildings</string>

@@ -68,7 +68,10 @@ data class PlanConfig(
     val labFirst: Boolean = true,
     /** Offense buildings go before everything but the Lab and the hero priority. */
     val offenseFirst: Boolean = true,
-    /** The Apprentice stays on the Queen, then the Warden, then the hero most behind. */
+    /**
+     * When no hero sets the TH-ready date, the Apprentice stays on a hero that is upgrading (the Queen, then the Warden,
+     * then the one with the most left). Off: he goes with the next upgrade. The bottleneck hero always gets him.
+     */
     val apprenticeOnHeroes: Boolean = true,
     /** When nothing in the chosen group ends while you are awake, another group behind goes instead. */
     val awakeSwitch: Boolean = true,
@@ -126,12 +129,16 @@ data class Recommendation(
  * left to the targets / builders) and the longest hero chain, since a hero takes one builder at a time.
  * Each free builder takes, in order:
  *  1. the Laboratory building, then the Hero Hall, whenever they can be upgraded;
- *  2. the hero whose chain sets the TH-ready date, or the hero the Apprentice stays on (so he is never idle);
+ *  2. the bottleneck hero: one whose chain alone would set the TH-ready date (the Apprentice stays on it);
  *  3. offense buildings, until they are all maxed;
  *  4. otherwise the track furthest below its share: a track with work X needs X / clock builders, and the track's
  *     count goes up before the next pick, so the picks spread over the tracks that are behind.
  * For 3 and 4: when nothing in that track would end while you are awake, the next track behind that has such an
- * upgrade goes instead.
+ * upgrade goes instead. Other heroes are tracks like any other: the Apprentice never changes what gets built.
+ *
+ * The Apprentice ([apprenticeHero]): on the bottleneck hero if there is one, since every hour he saves there is an hour
+ * off the date. Otherwise the builders' workload sets the date and an hour he saves counts the same anywhere, so he
+ * stays on a hero that is upgrading (it is back sooner), or goes with the next upgrade that starts once he is free.
  */
 object UpgradeRecommender {
     const val QUEEN = 28000001
@@ -237,31 +244,63 @@ object UpgradeRecommender {
         return (left - Math.round((1 - config.target(track)) * total)).coerceAtLeast(0)
     }
 
-    /** Heroes the Apprentice stays on first, in this order, while they are short of their target. */
+    /** When several heroes are upgrading, the Apprentice prefers these, in this order. */
     val APPRENTICE_HEROES = listOf(QUEEN, WARDEN)
 
-    /**
-     * Where the Apprentice stays: the first of [APPRENTICE_HEROES] still short of its target, else the unlocked hero with
-     * the most time left to its target. Null when every hero is there.
-     */
-    private fun homeHero(entries: List<Entry>, config: PlanConfig): Int? {
-        val behind = entries
-            .filter { it.track.type == TrackType.HERO && it.id !in config.heroBreaks && it.copies.any { c -> c.level > 0 } }
-            .associate { it.id to leftToTarget(it.track, listOf(it), config) }
-            .filterValues { it > 0 }
-        return APPRENTICE_HEROES.firstOrNull { it in behind } ?: behind.maxByOrNull { it.value }?.key
+    /** The work left per track and how long the builders need for it. */
+    private class Pace(val byTrack: Map<TrackId, List<Entry>>, val left0: Map<TrackId, Long>, val waits: Map<TrackId, Long>, val loadClock: Long) {
+        /** A hero's chain: it takes one builder at a time, after its running upgrade. */
+        fun chain0(track: TrackId): Long = waits.getValue(track) + left0.getValue(track)
+
+        /**
+         * The hero whose chain alone would set the TH-ready date (longer than the builders need for all the work), if
+         * any. Not one on a break: its next levels are not suggested, so he could not stay on it.
+         */
+        fun bottleneck(config: PlanConfig): Int? = left0.keys
+            .filter { it.type == TrackType.HERO && it.heroId !in config.heroBreaks }
+            .maxByOrNull { chain0(it) }?.takeIf { chain0(it) > loadClock }?.heroId
+    }
+
+    /** [rate]: the Apprentice's saving per second (his sessions count as that much of an extra builder). */
+    private fun pace(entries: List<Entry>, export: VillageExport, workers: Int, now: Long, jobFinish: (Job) -> Long, rate: Double, config: PlanConfig): Pace {
+        val byTrack = entries.groupBy { it.track }
+        val left0 = byTrack.mapValues { (k, v) -> leftToTarget(k, v, config) }
+        // Running upgrades count as done, but a track that would be short of its target without them is only there
+        // when they finish: their time left still counts (a hero levelling for 5 more days is 5 days from done).
+        val itemTrack = entries.associate { it.id to it.track }
+        val runningLeft = export.regularBuilderJobs.mapNotNull { j -> itemTrack[j.dataId]?.let { it to (jobFinish(j) - now).coerceAtLeast(0) } }
+            .groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+        val waits = byTrack.mapValues { (track, list) ->
+            if (track.type == TrackType.FILLER || leftToTarget(track, list, config, withRunning = true) <= 0) 0L else runningLeft[track] ?: 0L
+        }
+        val work = left0.filterKeys { it.type != TrackType.FILLER }.values.sum() + waits.values.sum()
+        return Pace(byTrack, left0, waits, Math.round(work / (workers + rate)))
     }
 
     /**
-     * The hero the Builder's Apprentice should stay on: the Queen, then the Warden, while short of their target (their
-     * chains usually set the TH-ready date), then the hero with the most time left. Null when every hero is there.
+     * The hero the Builder's Apprentice should be on, or null when he goes with the next upgrade that starts once he is
+     * free: the bottleneck hero ([Pace.bottleneck]); otherwise, with [PlanConfig.apprenticeOnHeroes], a hero being
+     * upgraded (even one on a break: it is back sooner) with at least a session's worth left when he is next ready,
+     * the Queen first, then the Warden, then the one with the most time left.
+     * [savingSec] and [period]: what one session saves and how often he works.
      */
     fun apprenticeHero(
-        data: MaxData, export: VillageExport, goldPass: GoldPassReduction = GoldPassReduction.NONE, config: PlanConfig = PlanConfig.DEFAULT,
+        data: MaxData, export: VillageExport, builders: Int, now: Long, jobFinish: (Job) -> Long,
+        savingSec: Long, period: Long,
+        goldPass: GoldPassReduction = GoldPassReduction.NONE, config: PlanConfig = PlanConfig.DEFAULT,
     ): Int? {
-        if (!config.apprenticeOnHeroes) return null
         val th = townHall(data, export) ?: return null
-        return homeHero(buildEntries(data, export, th, goldPass, config), config)
+        val entries = buildEntries(data, export, th, goldPass, config, jobFinish)
+        if (entries.isEmpty()) return null
+        val rate = if (period > 0) savingSec.toDouble() / period else 0.0
+        pace(entries, export, builders.coerceAtLeast(1), now, jobFinish, rate, config).bottleneck(config)?.let { return it }
+        if (!config.apprenticeOnHeroes) return null
+        val readyAt = maxOf(now, export.timestamp + (export.helper(GameIds.HELPER_BUILDERS_APPRENTICE)?.cooldown ?: 0L))
+        val upgrading = entries.filter { e ->
+            e.track.type == TrackType.HERO && export.regularBuilderJobs.any { it.dataId == e.id && jobFinish(it) - readyAt >= savingSec }
+        }
+        return APPRENTICE_HEROES.firstOrNull { q -> upgrading.any { it.id == q } }
+            ?: upgrading.maxByOrNull { e -> e.left() }?.id
     }
 
     /**
@@ -279,8 +318,8 @@ object UpgradeRecommender {
         zone: ZoneId = ZoneId.systemDefault(),
         count: Int = 3,
         /**
-         * The Builder's Apprentice. He stays on [apprenticeHero]'s upgrades; when every hero is at its target he goes
-         * with the builder that frees at [ApprenticeSlot.freeAt] instead.
+         * The Builder's Apprentice. He stays on the bottleneck hero's upgrades if there is one; otherwise he goes with
+         * the builder that frees at [ApprenticeSlot.freeAt] (when the upgrade he is on or meant for ends).
          */
         apprentice: ApprenticeSlot? = null,
         config: PlanConfig = PlanConfig.DEFAULT,
@@ -291,27 +330,20 @@ object UpgradeRecommender {
 
         val entries = buildEntries(data, export, th, goldPass, config, jobFinish)
         if (entries.isEmpty()) return null
-        val byTrack = entries.groupBy { it.track }
-        val left0 = byTrack.mapValues { (k, v) -> leftToTarget(k, v, config) }
-
-        // The Apprentice saves `rate` seconds per second, on his hero's chain (or on whatever builder he rides with).
-        val rate = if (apprentice != null && apprentice.period > 0) apprentice.savingSec.toDouble() / apprentice.period else 0.0
-        val home = if (rate > 0 && config.apprenticeOnHeroes) homeHero(entries, config) else null
-        // Running upgrades count as done, but a track that would be short of its target without them is only there
-        // when they finish: their time left still counts (a hero levelling for 5 more days is 5 days from done).
         val itemTrack = entries.associate { it.id to it.track }
-        val runningLeft = export.regularBuilderJobs.mapNotNull { j -> itemTrack[j.dataId]?.let { it to (jobFinish(j) - now).coerceAtLeast(0) } }
-            .groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
-        fun waitsFor(track: TrackId): Long =
-            if (track.type == TrackType.FILLER || leftToTarget(track, byTrack.getValue(track), config, withRunning = true) <= 0) 0L
-            else runningLeft[track] ?: 0L
+
+        // The Apprentice saves `rate` seconds per second: his sessions take work off the builders, as if they had `rate`
+        // of an extra builder, and he stays on the bottleneck hero if there is one.
+        val rate = if (apprentice != null && apprentice.period > 0) apprentice.savingSec.toDouble() / apprentice.period else 0.0
+        val pace = pace(entries, export, workers, now, jobFinish, rate, config)
+        val byTrack = pace.byTrack
+        val left0 = pace.left0
+        val home = if (rate > 0) pace.bottleneck(config) else null
         // How long each hero chain takes: the hero he stays on goes faster by his sessions.
-        fun chain(track: TrackId): Long = waitsFor(track) +
+        fun chain(track: TrackId): Long = pace.waits.getValue(track) +
             if (track.type == TrackType.HERO && track.heroId == home) Math.round(left0.getValue(track) / (1 + rate)) else left0.getValue(track)
         val heroMax = left0.keys.filter { it.type == TrackType.HERO }.maxOfOrNull { chain(it) } ?: 0L
-        // His sessions take work off the builders too, as if they had `rate` of an extra builder.
-        val work = left0.filterKeys { it.type != TrackType.FILLER }.values.sum() + byTrack.keys.sumOf { waitsFor(it) }
-        val clock = maxOf(Math.round(work / (workers + rate)), heroMax)
+        val clock = maxOf(pace.loadClock, heroMax)
         fun ideal(track: TrackId, left: Long): Double =
             if (track.type == TrackType.FILLER || clock <= 0) 0.0 else left.toDouble() / clock
 
@@ -369,7 +401,8 @@ object UpgradeRecommender {
                 filler = false
                 priority = PickPriority.HERO_HALL
             } else if (criticalHero != null) {
-                // 2. The hero that sets the TH-ready date never waits, nor the Apprentice's hero (he would wait with her).
+                // 2. The hero that sets the TH-ready date never waits. With the Apprentice on the bottleneck hero its
+                //    chain can come in just under the builders' workload; it is still his, so it still never waits.
                 track = criticalHero
                 filler = false
             } else if (offense != null) {
@@ -388,7 +421,7 @@ object UpgradeRecommender {
                 track = options.maxWith(compareBy<TrackId>({ it.type != TrackType.FILLER }, { t -> byTrack.getValue(t).sumOf { it.left() } }))
                 filler = true
             }
-            // He goes on his hero's next level; with no hero left to do, on this builder's pick if he rides with it.
+            // He goes on the bottleneck hero's next level; without one, on this builder's pick if he rides with it.
             fun carries(t: TrackId) = if (home != null) priority != PickPriority.LAB && t.type == TrackType.HERO && t.heroId == home else rides
             fun best(e: Entry) = e.copies.maxOf { it.level }
             /** The pick within a track's [list]. */

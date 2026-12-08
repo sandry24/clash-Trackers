@@ -8,6 +8,7 @@ import com.killersparrow1.clashtrackers.core.ApprenticePlanner
 import com.killersparrow1.clashtrackers.core.ApprenticeSlot
 import com.killersparrow1.clashtrackers.core.ApprenticeStatus
 import com.killersparrow1.clashtrackers.core.FinishLabel
+import com.killersparrow1.clashtrackers.core.GameIds
 import com.killersparrow1.clashtrackers.core.HelperLinks
 import com.killersparrow1.clashtrackers.core.Job
 import com.killersparrow1.clashtrackers.core.NameMap
@@ -53,9 +54,14 @@ object NextUpgradesPlan {
             { engine.finishTime(it, export, links, state.boosts, state.activeBoosts.modifiers, state.eventSettings.events) }
         // Where the Apprentice is, or the upgrade he is meant for (remembered until he is assigned).
         val idle = (builders - export.regularBuilderJobs.count { finishWith(state.links)(it) > now }).coerceAtLeast(0)
+        val saving = engine.settings.apprenticeSavingSecOverride
+            ?: ((export.helper(GameIds.HELPER_BUILDERS_APPRENTICE)?.level ?: 0) * 3600L)
+        val hero = UpgradeRecommender.apprenticeHero(
+            data, export, builders, now, finishWith(state.links), saving, engine.settings.helperPeriodSec, goldPass, config,
+        )
         val (status, memory) = ApprenticePlanner.resolve(
             export, state.links.apprenticeJobKey, ApprenticePlanStore.get(app, tag), now, finishWith(state.links), idle,
-            engine.settings.apprenticeSavingSecOverride, UpgradeRecommender.apprenticeHero(data, export, goldPass, config),
+            engine.settings.apprenticeSavingSecOverride, hero,
         )
         // The upgrade meant for him gets his sessions from when he is ready, like an assigned one.
         val links = status?.job?.let { state.links.copy(apprenticeJobKey = it.key) } ?: state.links
