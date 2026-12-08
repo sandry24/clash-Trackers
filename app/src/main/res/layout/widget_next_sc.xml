@@ -18,6 +18,8 @@
         android:textColor="@color/w_white"
         android:textSize="12sp" />
 
+    <ImageView android:id="@+id/who_img" android:layout_width="wrap_content" android:layout_height="wrap_content" android:scaleType="matrix" android:visibility="gone" />
+
     <TextView
         android:id="@+id/breaks"
         android:layout_width="match_parent"

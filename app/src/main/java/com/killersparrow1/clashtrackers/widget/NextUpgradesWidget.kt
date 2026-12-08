@@ -71,6 +71,10 @@ class NextUpgradesReceiver : AppWidgetProvider() {
     }
 }
 
+/** Widest the drawn header title and pick titles may get, in dp (a 4-column widget is about 300 dp inside). */
+private const val TITLE_WIDTH_DP = 280f
+private const val PICK_WIDTH_DP = 240f
+
 object NextUpgradesUpdater {
     private val lastDrawn = java.util.concurrent.ConcurrentHashMap<Int, Int>()
 
@@ -129,7 +133,10 @@ object NextUpgradesUpdater {
         rv.setViewVisibility(R.id.apprentice, View.GONE)
         rv.setTextColor(R.id.breaks, t.error)
         rv.setViewVisibility(R.id.breaks, View.GONE)
-        rv.setTextViewText(R.id.who, listOfNotNull(name, ctx.getString(R.string.next_widget_title)).joinToString(" · "))
+        val who = listOfNotNull(name, ctx.getString(R.string.next_widget_title)).joinToString(" · ")
+        rv.setTextViewText(R.id.who, who)
+        // Some launchers ignore fonts in widget layouts: the title is drawn as an image in the chosen font (not for the system font).
+        WidgetTextImage.apply(context, rv, R.id.who, R.id.who_img, listOf(WidgetTextImage.Part(who, 14f, t.text)), maxWidthDp = TITLE_WIDTH_DP, shadow = false)
         rv.removeAllViews(R.id.body)
 
         if (rec == null) {
@@ -166,8 +173,10 @@ object NextUpgradesUpdater {
             for (pick in rec.picks) {
                 val r = RemoteViews(context.packageName, WidgetFonts.layout(R.layout.widget_next_row))
                 r.setInt(R.id.row, "setBackgroundResource", t.rowSlot)
-                r.setTextViewText(R.id.title, NextUpgradesText.title(ctx, names, pick))
+                val title = NextUpgradesText.title(ctx, names, pick)
+                r.setTextViewText(R.id.title, title)
                 r.setTextColor(R.id.title, t.text)
+                WidgetTextImage.apply(context, r, R.id.title, R.id.title_img, listOf(WidgetTextImage.Part(title, 13f, t.text)), maxWidthDp = PICK_WIDTH_DP, shadow = false)
                 val detail = SpannableStringBuilder(NextUpgradesText.detail(ctx, pick, now, zone, locale, use24h))
                 if (pick.finishesInBedtime) {
                     // A red "!" when it ends in bedtime.
