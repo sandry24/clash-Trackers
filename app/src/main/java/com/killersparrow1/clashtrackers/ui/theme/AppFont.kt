@@ -53,6 +53,7 @@ object AppFontStore {
         CoroutineScope(Dispatchers.Default).launch {
             runCatching { WidgetUpdater.updateAll(app, "font") }
             runCatching { RoadWidgetUpdater.updateAll(app, force = true) }
+            runCatching { com.killersparrow1.clashtrackers.widget.NextUpgradesUpdater.updateAll(app, force = true) }
         }
     }
 

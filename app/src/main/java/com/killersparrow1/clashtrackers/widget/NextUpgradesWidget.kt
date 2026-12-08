@@ -104,7 +104,7 @@ object NextUpgradesUpdater {
                 rec?.picks?.map { listOf(it.itemId, it.fromLevel, it.startAt / 60, it.finishAt / 60, it.finishesInBedtime, it.reason, it.withApprentice) },
                 apprentice?.let { listOf(it.mode, it.job?.key, it.readyAt / 60) },
                 rec?.thReadyAt?.div(3600), rec?.tracks?.map { listOf((it.done * 100).roundToInt(), (it.target * 100).roundToInt()) },
-                theme, tag, name, java.util.Locale.getDefault(), now / 86_400, plan?.heroBreaks,
+                theme, tag, name, java.util.Locale.getDefault(), now / 86_400, plan?.heroBreaks, WidgetFonts.layout(R.layout.widget_next),
             )
             if (!force && lastDrawn[id] == signature) continue
             runCatching { manager.updateAppWidget(id, render(app, renderer, rec, apprentice, plan?.heroBreaks.orEmpty(), theme, name, now, zone)) }
@@ -119,7 +119,7 @@ object NextUpgradesUpdater {
     ): RemoteViews {
         val ctx = LanguageManager.wrap(context)
         val t = renderer.palette(theme)
-        val rv = RemoteViews(context.packageName, R.layout.widget_next)
+        val rv = RemoteViews(context.packageName, WidgetFonts.layout(R.layout.widget_next))
         rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
         rv.setTextColor(R.id.who, t.text)
         rv.setTextColor(R.id.ready, t.sub)
@@ -164,7 +164,7 @@ object NextUpgradesUpdater {
             val icons = WidgetIcons.get(context)
             val iconPx = (28 * context.resources.displayMetrics.density).toInt() * 2
             for (pick in rec.picks) {
-                val r = RemoteViews(context.packageName, R.layout.widget_next_row)
+                val r = RemoteViews(context.packageName, WidgetFonts.layout(R.layout.widget_next_row))
                 r.setInt(R.id.row, "setBackgroundResource", t.rowSlot)
                 r.setTextViewText(R.id.title, NextUpgradesText.title(ctx, names, pick))
                 r.setTextColor(R.id.title, t.text)
