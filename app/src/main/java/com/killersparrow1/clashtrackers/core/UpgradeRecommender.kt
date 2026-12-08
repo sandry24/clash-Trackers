@@ -161,7 +161,8 @@ object UpgradeRecommender {
     private const val BEDTIME_SLACK = 0.5
 
     /** [running]: this copy is being upgraded now (its [level] already counts that upgrade). */
-    private class Copy(val level: Int, var busy: Boolean, var running: Boolean = false)
+    /** [until]: not free before then (a hero still on its running upgrade). */
+    private class Copy(val level: Int, var busy: Boolean, var running: Boolean = false, var until: Long = 0L)
     private class Choice(val entry: Entry, val copy: Copy, val awake: Boolean, val catchUp: Boolean, val finishAt: Long)
     private class Entry(val id: Int, val item: MaxItem, val maxLevel: Int, val track: TrackId, val copies: MutableList<Copy>, val gold: GoldPassReduction) {
         fun secs(i: Int) = gold.reduce(item.steps[i].seconds, JobCategory.BUILDER)
@@ -194,7 +195,9 @@ object UpgradeRecommender {
     private fun townHall(data: MaxData, export: VillageExport): Int? =
         export.townHallLevel?.coerceIn(1, data.maxTownHall.coerceAtLeast(1))
 
-    private fun buildEntries(data: MaxData, export: VillageExport, th: Int, goldPass: GoldPassReduction, config: PlanConfig): MutableList<Entry> {
+    private fun buildEntries(
+        data: MaxData, export: VillageExport, th: Int, goldPass: GoldPassReduction, config: PlanConfig, jobFinish: ((Job) -> Long)? = null,
+    ): MutableList<Entry> {
         val entries = mutableListOf<Entry>()
         for ((id, item) in data.items) {
             val type = trackOf(id, item) ?: continue
@@ -215,8 +218,14 @@ object UpgradeRecommender {
             val track = TrackId(type, if (type == TrackType.HERO) id else null)
             entries += Entry(id, item, maxLevel, track, copies, goldPass)
         }
-        // A hero being upgraded cannot take a second builder.
-        entries.filter { it.track.type == TrackType.HERO && export.builderJobs.any { j -> j.dataId == it.id } }.forEach { e -> e.copies.forEach { it.busy = true } }
+        // A hero being upgraded cannot take a second builder; its next level can start once that upgrade ends.
+        for (e in entries.filter { it.track.type == TrackType.HERO }) {
+            val jobs = export.builderJobs.filter { it.dataId == e.id }
+            if (jobs.isEmpty()) continue
+            if (jobFinish == null) { e.copies.forEach { it.busy = true }; continue }
+            val end = jobs.maxOf(jobFinish)
+            e.copies.forEach { c -> if (c.running) c.busy = false; c.until = maxOf(c.until, end) }
+        }
         return entries
     }
 
@@ -280,7 +289,7 @@ object UpgradeRecommender {
         if (data.items.isEmpty() || export.ownedLevels.isEmpty()) return null
         val workers = builders.coerceAtLeast(1)
 
-        val entries = buildEntries(data, export, th, goldPass, config)
+        val entries = buildEntries(data, export, th, goldPass, config, jobFinish)
         if (entries.isEmpty()) return null
         val byTrack = entries.groupBy { it.track }
         val left0 = byTrack.mapValues { (k, v) -> leftToTarget(k, v, config) }
@@ -335,11 +344,11 @@ object UpgradeRecommender {
             // Builders still busy on each track when this pick starts.
             val active = running.filter { it.second > startAt }.mapNotNull { itemTrack[it.first.dataId] } +
                 pickedTracks.filter { it.second > startAt }.map { it.first }
-            val options = byTrack.keys.filter { t -> candidates(byTrack.getValue(t)).isNotEmpty() }
+            val options = byTrack.keys.filter { t -> candidates(byTrack.getValue(t), startAt).isNotEmpty() }
             if (options.isEmpty()) break
             val behind = options.filter { leftToTarget(it, byTrack.getValue(it), config) > 0 && it.type != TrackType.FILLER }
-            val labEntry = if (!config.labFirst) null else entries.firstOrNull { it.id == LABORATORY && candidates(listOf(it)).isNotEmpty() }
-            val hallEntry = if (!config.labFirst) null else entries.firstOrNull { it.id == HERO_HALL && candidates(listOf(it)).isNotEmpty() }
+            val labEntry = if (!config.labFirst) null else entries.firstOrNull { it.id == LABORATORY && candidates(listOf(it), startAt).isNotEmpty() }
+            val hallEntry = if (!config.labFirst) null else entries.firstOrNull { it.id == HERO_HALL && candidates(listOf(it), startAt).isNotEmpty() }
             // Tracks behind, most in need of a builder first.
             val byNeed = compareBy<TrackId>({ t -> ideal(t, left0.getValue(t)) - active.count { it == t } }, { t -> leftToTarget(t, byTrack.getValue(t), config) }).reversed()
             val criticalHero = behind.filter { it.type == TrackType.HERO && chain(it) > 0 && (chain(it) >= clock || it.heroId == home) }
@@ -386,7 +395,7 @@ object UpgradeRecommender {
             fun choose(list: List<Entry>, withApprentice: Boolean): Choice {
                 // Copies far behind their siblings (a new X-Bow at 1 next to ones at 5) go first, however short:
                 // the time-weighted target would otherwise be reached without them.
-                val all = candidates(list)
+                val all = candidates(list, startAt)
                 val catchUp = if (!config.catchUp) emptyList() else all.filter { (e, c) -> c.level * 2 < best(e) }
                 val him = slot
                 fun ends(e: Entry, c: Copy) =
@@ -450,9 +459,9 @@ object UpgradeRecommender {
         return Recommendation(th, picks, now + clock, clock <= 0, statuses, workers)
     }
 
-    /** Next level of every free copy below the cap, one per distinct level of an item. */
-    private fun candidates(list: List<Entry>): List<Pair<Entry, Copy>> = list.flatMap { e ->
-        e.copies.filter { !it.busy && it.level < e.maxLevel }
+    /** Next level of every copy free at [at] below the cap, one per distinct level of an item. */
+    private fun candidates(list: List<Entry>, at: Long): List<Pair<Entry, Copy>> = list.flatMap { e ->
+        e.copies.filter { !it.busy && it.until <= at && it.level < e.maxLevel }
             .distinctBy { it.level }.map { e to it }
     }
 }

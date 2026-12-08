@@ -452,6 +452,23 @@ class UpgradeRecommenderTest {
         assertEquals(44 * hour, busy.finish(20 * hour, 30 * hour, joinAt = 20 * hour))
     }
 
+    @Test fun theApprenticesHeroGoesOnAsSoonAsHerRunningUpgradeEnds() {
+        // The Queen (his hero) goes 5 -> 6 until day 1 with him on it; her builder is the next one free.
+        val job = Job(JobCategory.BUILDER, JobSource.HERO, queen, 5, remainingAtT0 = day, helperLinked = true)
+        val e = export(baseLevels + (queen to listOf(6)), listOf(job), mapOf(queen to listOf(5)))
+        val slot = ApprenticeSlot(freeAt = day, savingSec = 6 * 3600L, sessionAt = 3600L, period = 23 * 3600L)
+        val rec = UpgradeRecommender.compute(data, e, 1, 0, { e.timestamp + it.remainingAtT0 }, apprentice = slot)!!
+        val first = rec.picks[0]
+        assertEquals(queen, first.itemId)
+        assertEquals(6, first.fromLevel)
+        assertEquals(day, first.startAt)
+        assertTrue(first.withApprentice)
+        assertEquals(1, rec.picks.count { it.itemId == queen })
+        // A builder free before she is does not get her.
+        val two = UpgradeRecommender.compute(data, e, 2, 0, { e.timestamp + it.remainingAtT0 }, apprentice = slot)!!
+        assertTrue(two.picks[0].startAt == 0L && two.picks[0].itemId != queen)
+    }
+
     @Test fun aHeroOnABreakIsNotSuggestedButStillCountsForTheDate() {
         val e = export(baseLevels)
         val normal = run(e, builders = 3)
