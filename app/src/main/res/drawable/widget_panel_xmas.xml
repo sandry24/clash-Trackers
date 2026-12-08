@@ -1,0 +1,13 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#F4FAFF" android:endColor="#D6E8F7" />
+            <stroke android:width="2dp" android:color="#2F7D4F" />
+            <corners android:radius="18dp" />
+        </shape>
+    </item>
+    <!-- Snow drift along the top edge. -->
+    <item android:left="10dp" android:right="10dp" android:top="1dp" android:height="5dp" android:gravity="top">
+        <shape android:shape="rectangle"><solid android:color="#FFFFFF" /><corners android:radius="3dp" /></shape>
+    </item>
+</layer-list>

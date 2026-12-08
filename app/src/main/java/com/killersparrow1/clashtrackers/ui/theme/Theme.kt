@@ -43,7 +43,7 @@ fun ClashTimerTheme(
             }
         }
     }
-    MaterialExpressiveTheme(colorScheme = colorScheme, typography = Typography) {
+    MaterialExpressiveTheme(colorScheme = colorScheme, typography = appTypography(AppFontStore.family(context), AppFontStore.scale(AppFontStore.get(context)))) {
         // A tick on every finished tap (see Haptics.kt); it sits inside the theme so it wraps the theme's ripple.
         com.killersparrow1.clashtrackers.ui.WithTapHaptics(content)
     }

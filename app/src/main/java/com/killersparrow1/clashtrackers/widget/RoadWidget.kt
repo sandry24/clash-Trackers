@@ -125,7 +125,7 @@ object RoadWidgetUpdater {
         val icons = WidgetIcons.get(context)
         val density = context.resources.displayMetrics.density
         val iconPx = (26 * density).toInt() * 2
-        val rv = RemoteViews(context.packageName, R.layout.widget_road)
+        val rv = RemoteViews(context.packageName, WidgetFonts.layout(R.layout.widget_road))
         rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
         rv.setTextColor(R.id.who, t.text)
         rv.setTextColor(R.id.empty, t.text)
@@ -144,7 +144,7 @@ object RoadWidgetUpdater {
         rv.setOnClickPendingIntent(R.id.panel, openAppIntent(context))
 
         fun row(label: String, value: String, building: Int?, drawable: Int?): RemoteViews {
-            val r = RemoteViews(context.packageName, R.layout.widget_road_row)
+            val r = RemoteViews(context.packageName, WidgetFonts.layout(R.layout.widget_road_row))
             r.setInt(R.id.row, "setBackgroundResource", t.rowSlot)
             r.setTextViewText(R.id.label, label)
             r.setTextColor(R.id.label, t.sub)

@@ -30,7 +30,8 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
  * All persisted state lives in one Preferences DataStore supporting multi-account storage and global settings.
  */
 class StateRepository(context: Context) {
-    private val store = context.applicationContext.dataStore
+    private val appCtx = context.applicationContext
+    private val store = appCtx.dataStore
 
     private suspend fun ensureMigrated(prefs: MutablePreferences) {
         if (prefs[ACCOUNTS_INDEX] != null) return
@@ -334,9 +335,19 @@ class StateRepository(context: Context) {
         store.edit { ensureMigrated(it) }
         val prefs = store.data.first()
         val global = GlobalSettings.decode(prefs[GLOBAL_SETTINGS])
-        val mapJson = prefs[WIDGET_THEME] ?: return global.widgetTheme
-        val map = runCatching { AppState.JSON.decodeFromString<Map<String, String>>(mapJson) }.getOrNull() ?: emptyMap()
-        return map[appWidgetId.toString()] ?: global.widgetTheme
+        val mapJson = prefs[WIDGET_THEME]
+        val map = (mapJson?.let { runCatching { AppState.JSON.decodeFromString<Map<String, String>>(it) }.getOrNull() }) ?: emptyMap()
+        val own = map[appWidgetId.toString()]
+        val theme = own ?: global.widgetTheme
+        // Winter Village ends on 26 December (or when remote config switches it off): go back to the theme the widget had before.
+        if (com.killersparrow1.clashtrackers.core.WinterVillage.isWinter(theme) &&
+            !com.killersparrow1.clashtrackers.widget.WinterVillageGate.active(appCtx)
+        ) {
+            val back = com.killersparrow1.clashtrackers.widget.WinterVillageGate.previous(appCtx, if (own != null) appWidgetId else 0)
+            if (own != null) setWidgetTheme(appWidgetId, back)
+            return back
+        }
+        return theme
     }
 
     suspend fun setWidgetTheme(appWidgetId: Int, theme: String) {

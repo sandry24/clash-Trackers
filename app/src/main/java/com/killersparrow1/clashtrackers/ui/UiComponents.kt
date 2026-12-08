@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 
 @Composable
 internal fun SectionCard(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -168,3 +169,27 @@ internal fun Modifier.iconTile(size: androidx.compose.ui.unit.Dp): Modifier =
         .clip(androidx.compose.foundation.shape.RoundedCornerShape(size * 0.27f))
         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
         .padding(size * 0.07f)
+
+/**
+ * One-line text that shrinks until it fits its width instead of breaking a word onto a second line, so labels survive a
+ * large system font, a large display size or a wide font. Stops at 60% and then clips with an ellipsis.
+ */
+@Composable
+fun FitText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current,
+    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+) {
+    var scale by androidx.compose.runtime.remember(text, style.fontSize) { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    androidx.compose.material3.Text(
+        text = text,
+        modifier = modifier,
+        color = color,
+        style = if (style.fontSize.isSpecified) style.copy(fontSize = style.fontSize * scale) else style,
+        maxLines = 1,
+        softWrap = false,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        onTextLayout = { r -> if (r.didOverflowWidth && scale > 0.6f) scale *= 0.92f },
+    )
+}

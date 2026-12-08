@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -136,10 +137,20 @@ fun ClashTrackersContent(
     GameDataAutoRefresh()
     var developerOpen by rememberSaveable { mutableStateOf(false) }
     var communityTest by remember { mutableStateOf(false) }
+    var maxedTest by remember { mutableStateOf(false) }
+    var winterOfferTest by remember { mutableStateOf(false) }
+    var passwordAsk by rememberSaveable { mutableStateOf(false) }
     CommunityPrompt(
-        blocked = setupOpen || developerOpen || ScrollBlurAdvice.suggest,
+        blocked = setupOpen || developerOpen || passwordAsk || ScrollBlurAdvice.suggest,
         test = communityTest,
         onTestDone = { communityTest = false },
+    )
+    WinterThemePrompt(
+        blocked = setupOpen || developerOpen || passwordAsk || ScrollBlurAdvice.suggest,
+        test = winterOfferTest,
+        settings = settings,
+        onSettingsChange = onSettingsChange,
+        onTestDone = { winterOfferTest = false },
     )
     val tapScope = androidx.compose.runtime.rememberCoroutineScope()
     // One pager holds every page, so swiping follows the finger and tabs and sub-tabs share the same motion.
@@ -219,7 +230,7 @@ fun ClashTrackersContent(
     fun navigate(entry: Destination) {
         barState.show()
         if (entry != destination) tapScope.launch { pager.goTo(entry.firstPage(), pageSpring, pagerFade) }
-        if (entry != Destination.SETTINGS || developerOpen) return
+        if (entry != Destination.SETTINGS || developerOpen || passwordAsk) return
         val t = System.currentTimeMillis()
         supportTaps.add(t)
         supportTaps.removeAll { t - it > 4_000L }
@@ -227,8 +238,7 @@ fun ClashTrackersContent(
         when {
             left <= 0 -> {
                 supportTaps.clear()
-                developerOpen = true
-                tapScope.launch { snackbarHost.currentSnackbarData?.dismiss(); snackbarHost.showSnackbar("Developer options enabled") }
+                passwordAsk = true
             }
             left <= 4 -> tapScope.launch {
                 snackbarHost.currentSnackbarData?.dismiss()
@@ -260,11 +270,17 @@ fun ClashTrackersContent(
                     // The title slides the way the tabs moved; it changes when the page passes the middle of a swipe.
                     SlideSwitcher(index = destination.ordinal, reduced = reduced) { i ->
                         val shown = Destination.entries[i]
-                        Text(
-                            if (shown == Destination.TIMERS) stringResource(R.string.app_name) else stringResource(shown.labelRes),
-                            style = MaterialTheme.typography.titleLargeEmphasized,
-                            modifier = Modifier.titleEasterEgg(),
-                        )
+                        Box {
+                            Text(
+                                if (shown == Destination.TIMERS) stringResource(R.string.app_name) else stringResource(shown.labelRes),
+                                style = MaterialTheme.typography.titleLargeEmphasized,
+                                modifier = Modifier.titleEasterEgg(),
+                            )
+                            // Other seasonal decorations on the Home title, each in its own window.
+                            if (shown == Destination.TIMERS) {
+                                rememberSeasonDecor()?.let { SeasonDecorView(it, reduced) }
+                            }
+                        }
                     }
                 }, actions = {
                     // A fixed-size slot, so the bar never re-lays out when the button comes and goes.
@@ -401,7 +417,7 @@ fun ClashTrackersContent(
                                     androidx.compose.material3.Tab(
                                         selected = pager.currentPage == first + i,
                                         onClick = { tapScope.launch { pager.goTo(first + i, pageSpring, pagerFade) } },
-                                        text = { p.labelRes?.let { Text(stringResource(it)) } },
+                                        text = { p.labelRes?.let { FitText(stringResource(it)) } },
                                     )
                                 }
                                 }
@@ -426,6 +442,19 @@ fun ClashTrackersContent(
             }
         }
         }
-        if (developerOpen) DeveloperOptionsScreen(selectedTag, log, onClose = { developerOpen = false }, onTestCommunity = { communityTest = true }, onTestBlurAdvice = { adviceTest = true })
+        if (passwordAsk) DeveloperPasswordDialog(
+            onUnlocked = {
+                passwordAsk = false
+                developerOpen = true
+                tapScope.launch { snackbarHost.currentSnackbarData?.dismiss(); snackbarHost.showSnackbar("Developer options enabled") }
+            },
+            onCancel = { passwordAsk = false },
+        )
+        if (maxedTest) {
+            // Test with the selected account's own name and Town Hall (a sample name only if none is set up yet).
+            val who = accounts.firstOrNull { it.tag == selectedTag }?.displayName?.takeIf { it.isNotBlank() } ?: "Chief"
+            VillageMaxedSheet(who, state.export?.townHallLevel ?: 1) { maxedTest = false }
+        }
+        if (developerOpen) DeveloperOptionsScreen(selectedTag, log, onClose = { developerOpen = false }, onTestCommunity = { communityTest = true }, onTestBlurAdvice = { adviceTest = true }, onTestVillageMaxed = { maxedTest = true }, onTestWinterOffer = { winterOfferTest = true })
     }
 }

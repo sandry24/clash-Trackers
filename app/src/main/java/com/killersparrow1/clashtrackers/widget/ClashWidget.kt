@@ -161,6 +161,7 @@ object WidgetUpdater {
             val globalSettings = repo.currentSettings()
 
             val allFinishTimes = mutableListOf<Long>()
+            val helperReady = mutableListOf<com.killersparrow1.clashtrackers.notify.HelperAlerts.Entry>()
             val ctAlert = com.killersparrow1.clashtrackers.sync.ClockTowerTracking.alertEnabled(app)
             val idleAfter = com.killersparrow1.clashtrackers.sync.IdleAlert.afterSec(app)
             for (acct in accounts) {
@@ -184,7 +185,11 @@ object WidgetUpdater {
                     }
                     if (fresh.isNotEmpty()) {
                         if (globalSettings.notificationsEnabled) {
-                            val posted = Notifier.post(app, fresh, acct.displayName, acct.tag, accounts.size > 1)
+                            val posted = Notifier.post(
+                                app, fresh, acct.displayName, acct.tag, accounts.size > 1,
+                                labLevel = state.export?.labLevel,
+                                petHouseLevel = state.export?.ownedLevels?.get(1000068)?.maxOrNull(),
+                            )
                             repo.log(source, null, if (posted) "Notified (${acct.tag}): " + fresh.joinToString("; ") { it.title }
                                 else "Not notified (notifications are blocked for the app): " + fresh.joinToString("; ") { it.title })
                         } else {
@@ -196,7 +201,9 @@ object WidgetUpdater {
                 }
 
                 FinishNotices.alarmAt(state, settings, now, ctAlert, idleAfter)?.let { allFinishTimes.add(it) }
+                helperReady += com.killersparrow1.clashtrackers.notify.HelperAlerts.upcoming(state.export, acct.tag, acct.displayName, now)
             }
+            runCatching { com.killersparrow1.clashtrackers.notify.HelperAlerts.plan(app, helperReady) }
 
             WidgetAlarm.scheduleFinish(app, allFinishTimes.minOrNull()?.times(1000))
             runCatching {
@@ -246,6 +253,7 @@ object WidgetUpdater {
                 WidgetSchedule.nextUpdateMs(model, nowMs, settings.liveCountdown)?.let { nextUpdates.add(it) }
             }
             WidgetAlarm.scheduleRedraw(app, nextUpdates.minOrNull())
+            if (source == "font") repo.log(source, true, "Font changed: redrew ${ids.size} widget(s) with ${com.killersparrow1.clashtrackers.ui.theme.AppFontStore.get(app).key}")
             ids.size + roadCount
         } catch (t: Throwable) {
             repo.log(source, false, "Widget refresh failed: ${t.javaClass.simpleName}: ${t.message}")

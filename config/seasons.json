@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "decor": [
+    { "id": "SANTA_HAT",  "from": "12-20", "to": "12-26" },
+    { "id": "PARTY_HAT",  "from": "12-31", "to": "01-02" },
+    { "id": "WITCH_HAT",  "from": "10-24", "to": "11-01" },
+    { "id": "DIYA",       "rule": "diwali",         "before": 1, "after": 2 },
+    { "id": "LANTERN",    "rule": "lunar_new_year", "before": 1, "after": 4 }
+  ]
+}

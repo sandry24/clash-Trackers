@@ -13,7 +13,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
-        android:fontFamily="@font/lilita_one"
+        android:fontFamily="@font/lilita_family"
         android:singleLine="true"
         android:textColor="@color/w_white"
         android:textSize="14sp" />
@@ -43,7 +43,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:fontFamily="@font/lilita_one"
+        android:fontFamily="@font/lilita_family"
         android:gravity="center"
         android:textColor="@color/w_white"
         android:textSize="14sp"

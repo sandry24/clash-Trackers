@@ -40,6 +40,7 @@ object DiagnosticReport {
     fun build(context: Context, state: AppState, model: WidgetModel, log: SyncLog, now: Long): String = buildString {
         appendLine("Clash Trackers diagnostic report")
         appendLine("App: ${appVersion(context)}")
+        appendLine("Font: ${com.killersparrow1.clashtrackers.ui.theme.AppFontStore.get(context).key}")
         appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
         appendLine("Time: ${formatTimestamp(now)}")

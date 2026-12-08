@@ -68,12 +68,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.killersparrow1.clashtrackers.core.AppSettings
 import com.killersparrow1.clashtrackers.core.BoostSettings
 import com.killersparrow1.clashtrackers.core.GameIds
 import com.killersparrow1.clashtrackers.core.VillageExport
 import com.killersparrow1.clashtrackers.notify.EventAlerts
 import com.killersparrow1.clashtrackers.notify.Notifier
+import com.killersparrow1.clashtrackers.ui.theme.AppFont
+import com.killersparrow1.clashtrackers.ui.theme.AppFontStore
 
 private const val H = 3600L
 
@@ -99,6 +102,7 @@ fun PersonalizationSection(settings: AppSettings, onChange: ((AppSettings) -> Ap
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        SectionCard(stringResource(R.string.font_title)) { AppFontPicker() }
         SectionCard(stringResource(R.string.tabbar_title)) {
             SwitchRow(stringResource(R.string.tabbar_floating), settings.floatingTabBar) { on -> onChange { it.copy(floatingTabBar = on) } }
             Text(
@@ -298,16 +302,19 @@ fun SettingsSection(
             )
             OutlinedButton(onClick = { openAppSettings(context) }) { Text(stringResource(R.string.settings_battery_btn)) }
         }
+        SectionCard(stringResource(R.string.helper_settings_title)) {
+            var helperOn by remember { mutableStateOf(com.killersparrow1.clashtrackers.notify.HelperAlerts.enabled(context)) }
+            SwitchRow(stringResource(R.string.helper_settings_enable), helperOn) { on ->
+                helperOn = on; com.killersparrow1.clashtrackers.notify.HelperAlerts.setEnabled(context, on)
+            }
+            Text(stringResource(R.string.helper_settings_desc), style = MaterialTheme.typography.bodyMedium)
+        }
         SectionCard(stringResource(R.string.ev_settings_title)) {
             var evOn by remember { mutableStateOf(EventAlerts.enabled(context)) }
             var lead by remember { mutableStateOf(EventAlerts.leadSec(context)) }
             SwitchRow(stringResource(R.string.ev_settings_enable), evOn) { on -> evOn = on; EventAlerts.setEnabled(context, on) }
             Text(stringResource(R.string.ev_settings_desc), style = MaterialTheme.typography.bodyMedium)
             if (evOn) {
-                EventAlerts.EVENT_IDS.forEach { id ->
-                    var on by remember(id) { mutableStateOf(EventAlerts.eventOn(context, id)) }
-                    CheckRow(stringResource(eventName(id)), "", on) { v -> on = v; EventAlerts.setEventOn(context, id, v) }
-                }
                 Text(stringResource(R.string.ev_settings_lead), style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
@@ -442,7 +449,7 @@ fun SettingsSection(
                 boosts { it.copy(boostsApplyToGoblin = on) }
             }
         }
-        SectionCard(stringResource(R.string.settings_section_potions)) {
+        CollapsibleCard(stringResource(R.string.settings_section_potions), "settings_potions") {
             Text(stringResource(R.string.settings_potions_desc), style = MaterialTheme.typography.bodyMedium)
             HoursSetting(stringResource(R.string.potion_builder), b.builderPotionSavingSec, 1..47) { value -> boosts { it.copy(builderPotionSavingSec = value) } }
             HoursSetting(stringResource(R.string.potion_bite), b.builderBiteSavingSec, 1..23) { value -> boosts { it.copy(builderBiteSavingSec = value) } }
@@ -450,7 +457,7 @@ fun SettingsSection(
             HoursSetting(stringResource(R.string.potion_research), b.researchPotionSavingSec, 1..47) { value -> boosts { it.copy(researchPotionSavingSec = value) } }
             HoursSetting(stringResource(R.string.potion_pet), b.petPotionSavingSec, 1..47) { value -> boosts { it.copy(petPotionSavingSec = value) } }
         }
-        SectionCard(stringResource(R.string.settings_section_helpers)) {
+        CollapsibleCard(stringResource(R.string.settings_section_helpers), "settings_helpers") {
             Text(stringResource(R.string.settings_helpers_desc), style = MaterialTheme.typography.bodyMedium)
             NumberSetting(
                 title = stringResource(R.string.helper_apprentice),
@@ -524,7 +531,10 @@ private fun NumberSetting(
         automatic != null -> stringResource(R.string.automatic_value, automatic, unit.lowercase())
         else -> stringResource(R.string.automatic_missing)
     }
-    SettingRow(title, valueLabel, description) { editing = true }
+    val current = value ?: automatic ?: range.first
+    SettingRow(
+        title, valueLabel, description,
+    ) { editing = true }
     if (editing) {
         SettingValueDialog(
             title = title,
@@ -539,8 +549,9 @@ private fun NumberSetting(
 }
 
 @Composable
-private fun SettingRow(title: String, value: String, description: String? = null, onClick: () -> Unit) {
+private fun SettingRow(title: String, value: String, description: String? = null, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     ListItem(
+        trailingContent = trailing,
         headlineContent = { Text(title, style = MaterialTheme.typography.titleSmall) },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -685,7 +696,9 @@ private fun WidgetThemeSetting(settings: AppSettings, onChange: ((AppSettings) -
         Triple("dark", R.string.widget_theme_dark, listOf(Color(0xFF101418), Color(0xFF2A2F37), Color(0xFFFFD24A))),
         Triple("black", R.string.widget_theme_black, listOf(Color(0xFF000000), dynamic.primary, dynamic.tertiary)),
         Triple("light", R.string.widget_theme_light, listOf(Color(0xFFF2F2F2), Color(0xFFD0D5DD), Color(0xFFFFB35C))),
-    )
+    ) + if (com.killersparrow1.clashtrackers.widget.WinterVillageGate.active(context)) {
+        listOf(Triple(com.killersparrow1.clashtrackers.widget.WinterVillageGate.themeId(context), R.string.widget_theme_winter, listOf(Color(0xFFF4FAFF), Color(0xFFC62828), Color(0xFF2E7D4F))))
+    } else emptyList()
     Text(stringResource(R.string.widget_theme), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
     Column(Modifier.selectableGroup()) {
         for ((key, label, dots) in themes) {
@@ -693,6 +706,9 @@ private fun WidgetThemeSetting(settings: AppSettings, onChange: ((AppSettings) -
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                     .selectable(selected = settings.widgetTheme == key, role = Role.RadioButton) {
+                        if (com.killersparrow1.clashtrackers.core.WinterVillage.isWinter(key)) {
+                            com.killersparrow1.clashtrackers.widget.WinterVillageGate.rememberPrevious(context, 0, settings.widgetTheme)
+                        }
                         onChange { it.copy(widgetTheme = key) }
                         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
                             delay(300)
@@ -742,6 +758,21 @@ private fun AppLookPicker() {
                     },
             ) {
                 RadioButton(selected = look == current, onClick = null)
+                // Every look has a small icon.
+                val icon = when (look) {
+                    com.killersparrow1.clashtrackers.ui.theme.AppLook.MATERIAL_YOU -> R.drawable.ic_look_palette
+                    com.killersparrow1.clashtrackers.ui.theme.AppLook.MATERIAL_LIGHT -> R.drawable.ic_look_light
+                    com.killersparrow1.clashtrackers.ui.theme.AppLook.MATERIAL_DARK -> R.drawable.ic_look_dark
+                    com.killersparrow1.clashtrackers.ui.theme.AppLook.CLEAN -> R.drawable.ic_look_clean
+                    com.killersparrow1.clashtrackers.ui.theme.AppLook.CLASSIC -> R.drawable.ic_look_classic
+                    com.killersparrow1.clashtrackers.ui.theme.AppLook.GAME -> R.drawable.ic_look_game
+                }
+                if (icon != null) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.ui.res.painterResource(icon), contentDescription = null,
+                        modifier = Modifier.padding(start = 12.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(stringResource(label), modifier = Modifier.padding(start = 12.dp).weight(1f), style = MaterialTheme.typography.bodyLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
                     for (c in look.swatch) {
@@ -752,6 +783,51 @@ private fun AppLookPicker() {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The font of titles as an Android drop-down: Lilita One, the phone's own font, and the official Clash font. */
+@Composable
+private fun AppFontPicker() {
+    val context = LocalContext.current
+    val store = AppFontStore
+    val current = store.get(context)
+    val choices = AppFont.entries
+    fun label(f: AppFont) = when (f) {
+        AppFont.CLASH -> R.string.font_clash
+        AppFont.SYSTEM -> R.string.font_system
+        AppFont.SUPERCELL -> R.string.font_supercell
+    }
+    var open by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        androidx.compose.material3.OutlinedCard(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(label(current)), modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = store.family(context, current), fontSize = (16f * store.scale(current)).sp),
+                )
+                androidx.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(R.drawable.ic_dropdown), contentDescription = null,
+                    modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (font in choices) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(label(font)),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = store.family(context, font), fontSize = (16f * store.scale(font)).sp),
+                        )
+                    },
+                    onClick = { store.set(context, font); open = false },
+                )
             }
         }
     }

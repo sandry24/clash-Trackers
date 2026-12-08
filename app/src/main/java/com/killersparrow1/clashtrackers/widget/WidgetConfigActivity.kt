@@ -75,6 +75,9 @@ class WidgetConfigActivity : ComponentActivity() {
                             val repo = StateRepository(this)
                             coroutineScope.launch {
                                 repo.setWidgetAccount(appWidgetId, tag)
+                                if (com.killersparrow1.clashtrackers.core.WinterVillage.isWinter(theme)) {
+                                    WinterVillageGate.rememberPrevious(this@WidgetConfigActivity, appWidgetId, repo.getWidgetTheme(appWidgetId))
+                                }
                                 repo.setWidgetTheme(appWidgetId, theme)
                                 repo.setWidgetStyle(appWidgetId, style)
                                 WidgetUpdater.updateAll(this@WidgetConfigActivity, "config")
@@ -111,12 +114,15 @@ private fun WidgetConfigScreen(appWidgetId: Int, onSave: (String, String, String
         if (selectedTag == null) selectedTag = accounts.firstOrNull()?.tag
     }
 
-    val themes = listOf(
+    val winterOn = remember { WinterVillageGate.active(context) }
+    val winterId = remember { WinterVillageGate.themeId(context) }
+    val themes = listOfNotNull(
         "material_you" to stringResource(R.string.widget_theme_material_you),
         "clash" to stringResource(R.string.widget_theme_clash),
         "dark" to stringResource(R.string.widget_theme_dark),
         "black" to stringResource(R.string.widget_theme_black),
         "light" to stringResource(R.string.widget_theme_light),
+        if (winterOn) winterId to stringResource(R.string.widget_theme_winter) else null,
     )
 
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

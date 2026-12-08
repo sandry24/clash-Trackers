@@ -25,6 +25,7 @@
     <string name="clash_ev_refresh">Refresh schedule now</string>
     <string name="clash_ev_note">Times are shown in your local time and can change when Supercell changes the schedule.</string>
     <string name="offline_toast">No internet connection. Connect to the internet to get the latest game data and event dates.</string>
+    <string name="notif_action_open">Open game</string>
     <string name="clash_data_title">Game data</string>
     <string name="clash_data_desc">Levels, costs and times behind Road to max and Bedtime level up, from ClashKing\'s game data. When a new Town Hall arrives the app gets the new data by itself, without waiting for an app update.</string>
     <string name="clash_data_current_builtin">In use: built into the app. Town Hall %1$d, %2$d items.</string>
@@ -118,7 +119,7 @@
     <string name="settings_tab_personalization">Personalization</string>
     <string name="look_title">App look</string>
     <string name="look_desc">How the app itself looks. Widgets have their own theme below.</string>
-    <string name="look_material_you">Material You (follows your phone)</string>
+    <string name="look_material_you">Material You - System</string>
     <string name="look_material_light">Material light</string>
     <string name="look_material_dark">Material dark</string>
     <string name="look_clean">Clean</string>
@@ -214,6 +215,12 @@
     <string name="widget_theme_clash">Classic</string>
     <string name="widget_theme_dark">Dark</string>
     <string name="widget_theme_light">Light</string>
+    <string name="widget_theme_winter">Winter Village</string>
+    <string name="winter_offer_title">Winter Village</string>
+    <string name="winter_offer_body">There is a snowy widget theme for the holidays. Switch your widgets to it?</string>
+    <string name="winter_offer_note">Your widgets go back to their current theme after 26 December. You can change it any time in Settings.</string>
+    <string name="winter_offer_yes">Yes, switch my widgets</string>
+    <string name="winter_offer_no">No, keep my theme</string>
     <string name="help_title">How to use Clash Trackers</string>
     <string name="help_link">How to sync</string>
     <string name="help_summary">A step-by-step guide to exporting your village and adding the home-screen widget.</string>
@@ -592,9 +599,8 @@
     <string name="ev_settings_blocked">Notifications are off for this app, so no alert was shown.</string>
     <string name="live_status_channel">Live builder status</string>
     <string name="live_status_channel_desc">An ongoing notification counting down to the next free builder.</string>
-    <string name="live_status_title">Next free: %1$s</string>
-    <string name="live_status_text">%1$s · %2$d of %3$d busy · %4$d free</string>
-    <string name="live_status_free_today">Free at %1$s</string>
+    <string name="live_status_builders">%1$d of %2$d busy · %3$d free</string>
+    <string name="live_status_free_today">Free today at %1$s</string>
     <string name="live_status_free_tomorrow">Free tomorrow at %1$s</string>
     <string name="live_status_free_day">Free %1$s at %2$s</string>
     <string name="settings_live_status">Live builder status</string>
@@ -625,4 +631,41 @@
     <string name="th_theme_barbarian">Barbarian Hall</string>
     <string name="th_theme_wizard">Wizard Hall</string>
     <string name="th_theme_bubble">Tap to change your Town Hall theme</string>
+    <string name="helpers_title">Helpers</string>
+    <string name="helper_alchemist">Alchemist</string>
+    <string name="helper_prospector">Prospector</string>
+    <string name="helper_ready">Ready</string>
+    <string name="helper_working">Working</string>
+    <string name="helper_level">Lv %1$d</string>
+    <string name="helper_channel_desc">Tells you when a helper can be used again</string>
+    <string name="helper_alert_ready">%1$s is ready</string>
+    <string name="helper_alert_tap">Tap to open Clash Trackers</string>
+    <string name="helper_settings_title">Helper alerts</string>
+    <string name="helper_settings_enable">Alert when a helper is ready</string>
+    <string name="helper_settings_desc">Builder\'s Apprentice and Lab Assistant, from the cooldown in your last export. Each has its own notification sound.</string>
+    <string name="font_title">Font</string>
+    <string name="font_clash">Lilita One</string>
+    <string name="font_system">System font</string>
+    <string name="font_supercell">Clash</string>
+    <string name="helper_cap_apprentice">Works on one building upgrade for an hour, saving up to %1$d hours on it.</string>
+    <string name="helper_cap_lab">Works on one research for an hour, saving up to %1$d hours on it.</string>
+    <string name="helper_cap_alchemist">Converts resources. The export gives only its level, not what it is doing.</string>
+    <string name="helper_cap_prospector">A Gold Pass helper. The export gives only its level, not what it is doing.</string>
+    <string name="helper_now_ready">Ready to use now.</string>
+    <string name="helper_now_working">Working now, %1$s left in this hour.</string>
+    <string name="helper_now_cooldown">Ready again in %1$s, at %2$s.</string>
+    <string name="helper_now_level_only">No ready or working state in the export.</string>
+    <!-- Festival wishes -->
+    <string name="festival_more_like_this">More like this</string>
+    <string name="festival_less_like_this">Less like this</string>
+    <string name="festival_channel">Festival wishes</string>
+    <string name="festival_channel_silent">Festival wishes (silent)</string>
+    <!-- Village maxed sheet -->
+    <string name="maxed_title">VILLAGE MAXED!</string>
+    <string name="maxed_congrats">Congratulations, %1$s!</string>
+    <string name="maxed_body">Your TH %1$d village is officially MAXED!</string>
+    <string name="maxed_personal">Every upgrade, every troop and every wall is done. That took patience, a lot of waiting on timers, and you did it. We are so proud of you, %1$s.</string>
+    <string name="maxed_glory">You\'ve conquered this Town Hall. Enjoy the glory!</string>
+    <string name="maxed_button">Awesome!</string>
+    <string name="maxed_sticker">A villager clapping</string>
 </resources>

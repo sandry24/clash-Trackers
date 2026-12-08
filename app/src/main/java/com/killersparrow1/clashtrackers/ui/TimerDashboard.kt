@@ -78,6 +78,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.killersparrow1.clashtrackers.R
+import com.killersparrow1.clashtrackers.core.GameIds
+import com.killersparrow1.clashtrackers.core.HelperState
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.killersparrow1.clashtrackers.core.AccountMeta
 import com.killersparrow1.clashtrackers.core.ActiveBoostState
 import com.killersparrow1.clashtrackers.core.Countdown
@@ -115,6 +120,7 @@ fun TimerDashboard(
     var showHelp by rememberSaveable { mutableStateOf(false) }
     var calendar by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
+    VillageMaxedGate(export, selectedTag, model.playerName)
     val scrollBlur = rememberScrollBlur(gridState)
     // The clock ticks every second and hands this screen a new model; while the list is being scrolled or flung it keeps
     // the last one and catches up the moment it stops, so scrolling is not interrupted by a recomposition of every card.

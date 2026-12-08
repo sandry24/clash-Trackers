@@ -8,6 +8,17 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ### Added
 
+- Sub-tab and bottom-bar labels shrink to fit instead of breaking a word across two lines (large system text, large display size, wide fonts).
+
+- **Fonts:** Settings > Personalization > Font lets you choose the Clash-style font (default), the phone's system font, or Clash, Supercell's own font from the Fan Kit (sized down to fit), which is now the default. The three Material app looks now carry Material icons. The widgets follow the chosen font too (the minimal widget keeps its dot-matrix font).
+- **Helper chips:** idle helpers are grey, active ones in colour; tapping one opens a sheet with what it does and where it stands.
+
+- **Helper alerts:** a notification when the Builder's Apprentice or Lab Assistant is ready again (from the cooldown in the last export), with its own notification channel so each can have its own sound. Switch in Settings.
+
+- **Helpers card:** the Builder's Apprentice, Lab Assistant, Alchemist and (Gold Pass) Prospector with their pictures. The first two show ready, working or the time until ready; the Alchemist and Prospector show their level.
+
+- The live builder notification no longer cuts the item name short ("Next free:" is gone from the title). Expanded, it has two rows: "Free today/tomorrow at ..." and "5 of 5 busy · 0 free".
+
 - **Scroll motion blur** (Android 13+, on at High by default; Settings > Personalization turns it Off or lowers it) for the Timers, Plan and Clash lists and the swipe between pages.
 - A **monthly support popup** (star on GitHub, share, discuss on Reddit, join the Telegram group; it stops for good once all four buttons have been used): at most once a month, 14 days apart, after the app has been in use for a minute. Developer options can show it for testing.
 - If scrolling with the blur on looks choppy, the app **suggests turning the blur off** once; it never turns it off by itself.

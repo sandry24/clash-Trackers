@@ -21,7 +21,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:fontFamily="@font/lilita_one"
+            android:fontFamily="@font/lilita_family"
             android:textColor="@color/w_white"
             android:textSize="14sp"
             android:singleLine="true" />

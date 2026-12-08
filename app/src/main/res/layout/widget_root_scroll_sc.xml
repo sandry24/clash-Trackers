@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Scrolling List style: header, a ListView (section headers + timer rows, filled by WidgetListService),
+     footer. Same ids as widget_root.xml where they overlap. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent">
+
+    <LinearLayout
+        android:id="@+id/panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_panel"
+        android:orientation="vertical"
+        android:padding="10dp">
+
+        <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="4dp" android:paddingTop="2dp" android:paddingEnd="4dp" android:paddingBottom="6dp">
+            <TextView android:id="@+id/who" style="@style/WidgetText" android:fontFamily="@font/clash_family" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:shadowColor="#73000000" android:shadowDy="2" android:shadowRadius="0.01" android:ellipsize="end" android:text="Chief" android:textSize="14.5dp" />
+            <ImageView android:id="@+id/who_img" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:scaleType="matrix" android:visibility="gone" />
+            <!-- Soonest running timer of the whole village (Home + Builder Base); hidden when nothing runs. -->
+            <LinearLayout android:id="@+id/next_box" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_marginEnd="8dp" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+                <ImageView android:id="@+id/next_clock" android:layout_width="12dp" android:layout_height="12dp" android:layout_marginEnd="3dp" android:src="@drawable/ic_clock" />
+                <Chronometer android:id="@+id/next_chrono" style="@style/WidgetText.Time" android:fontFamily="@font/clash_family" android:layout_width="wrap_content" android:layout_height="wrap_content" android:countDown="true" android:textSize="11dp" />
+                <TextView android:id="@+id/next_text" style="@style/WidgetText.Time" android:fontFamily="@font/clash_family" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11dp" android:visibility="gone" />
+                <TextView android:id="@+id/next_eta" style="@style/WidgetText.Footer" android:fontFamily="@font/clash_family" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:textSize="9.5dp" />
+            </LinearLayout>
+            <ImageView android:id="@+id/xmas_tree" android:layout_width="30dp" android:layout_height="38dp" android:layout_marginEnd="6dp" android:scaleType="fitCenter" android:visibility="gone" />
+            <LinearLayout android:id="@+id/sync_button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/btn_sync" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingTop="4dp" android:paddingEnd="10dp" android:paddingBottom="6dp">
+                <ImageView android:layout_width="13dp" android:layout_height="13dp" android:layout_marginEnd="5dp" android:src="@drawable/ic_sync" />
+                <TextView style="@style/WidgetText" android:fontFamily="@font/clash_family" android:layout_width="wrap_content" android:layout_height="wrap_content" android:shadowRadius="0" android:shadowDy="0" android:id="@+id/lbl_sync" android:text="@string/widget_sync" android:textColor="@color/w_sync_text" android:textSize="11dp" />
+            </LinearLayout>
+        </LinearLayout>
+        
+                
+                
+
+        <LinearLayout
+            android:id="@+id/content"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <!-- The list only takes the height of its rows; the rest of this frame is empty space that opens the app. -->
+            <FrameLayout
+                android:id="@+id/list_area"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <ListView
+                    android:id="@+id/list"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:divider="@null"
+                    android:dividerHeight="0dp"
+                    android:scrollbars="none" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingStart="4dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="4dp">
+
+                <TextView android:textSize="9.5dp"
+                    android:id="@+id/foot_left"
+                    style="@style/WidgetText.Footer"
+                    android:fontFamily="@font/clash_family"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end" />
+
+                <TextView android:textSize="9.5dp"
+                    android:id="@+id/foot_right"
+                    style="@style/WidgetText.Footer"
+                    android:fontFamily="@font/clash_family"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:minHeight="140dp" android:orientation="vertical" android:padding="12dp">
+            <TextView android:id="@+id/empty_text" style="@style/WidgetText" android:fontFamily="@font/clash_family" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:singleLine="false" android:text="@string/widget_no_data" android:textSize="13dp" />
+            <TextView style="@style/WidgetText.Footer" android:fontFamily="@font/clash_family" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:id="@+id/lbl_no_data_hint" android:text="@string/widget_no_data_hint" android:textSize="10dp" />
+        </LinearLayout>
+            
+    </LinearLayout>
+</FrameLayout>

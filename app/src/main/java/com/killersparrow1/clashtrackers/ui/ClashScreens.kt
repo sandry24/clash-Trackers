@@ -232,8 +232,13 @@ internal fun GameDataCard() {
                         Text(stringResource(R.string.clash_data_newer, c.townHall, c.items), style = MaterialTheme.typography.bodyMedium)
                         Button(
                             onClick = {
-                                check = if (MaxDataStore.install(context, c.text)) DataCheck.Idle
-                                else DataCheck.Failed(context.getString(R.string.clash_data_install_failed))
+                                check = if (MaxDataStore.install(context, c.text)) {
+                                    DataUpdater.log(context, "Manual: installed new data, Town Hall ${c.townHall}, ${c.items} items")
+                                    DataCheck.Idle
+                                } else {
+                                    DataUpdater.log(context, "Manual: could not save the new data")
+                                    DataCheck.Failed(context.getString(R.string.clash_data_install_failed))
+                                }
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) { Text(stringResource(R.string.clash_data_install)) }
@@ -254,9 +259,15 @@ internal fun GameDataCard() {
                             check = try {
                                 val r = DataUpdater.fetch(context)!!
                                 // Never go back to fewer Town Halls than the app already knows.
-                                if (!DataUpdater.isBetter(r, data, DataUpdater.currentText(context))) DataCheck.Same
-                                else DataCheck.Newer(r.text, r.data.maxTownHall, r.data.items.size)
+                                if (!DataUpdater.isBetter(r, data, DataUpdater.currentText(context))) {
+                                    DataUpdater.log(context, "Manual check: nothing better, ${DataUpdater.describe(context, r)}")
+                                    DataCheck.Same
+                                } else {
+                                    DataUpdater.log(context, "Manual check: newer data found, ${DataUpdater.describe(context, r)}")
+                                    DataCheck.Newer(r.text, r.data.maxTownHall, r.data.items.size)
+                                }
                             } catch (e: Exception) {
+                                DataUpdater.log(context, "Manual check failed: ${e.message ?: e.javaClass.simpleName}")
                                 DataCheck.Failed(e.message ?: e.javaClass.simpleName)
                             }
                         }
@@ -265,7 +276,7 @@ internal fun GameDataCard() {
                 ) { Text(stringResource(R.string.clash_data_check)) }
                 if (downloaded) {
                     OutlinedButton(
-                        onClick = { MaxDataStore.useBundled(context) },
+                        onClick = { MaxDataStore.useBundled(context); DataUpdater.log(context, "Switched back to the built-in data") },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) { Text(stringResource(R.string.clash_data_use_builtin)) }
                 }
@@ -295,6 +306,8 @@ internal fun GameDataAutoRefresh() {
     val context = LocalContext.current
     androidx.compose.runtime.LaunchedEffect(Unit) {
         DataUpdater.refreshIfDue(context)
+        runCatching { com.killersparrow1.clashtrackers.update.SeasonConfigUpdater.refreshIfDue(context) }
+        runCatching { com.killersparrow1.clashtrackers.update.FestivalCatalogUpdater.refreshIfDue(context) }
         // Pictures come from assets.clashk.ing (missing ones now, all of them again about weekly).
         runCatching { com.killersparrow1.clashtrackers.update.RemoteIcons.sync(context) }
     }

@@ -81,7 +81,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        # Maven Central sometimes answers 429 (too many requests); a retry a minute later normally passes.
+        run: |
+          for i in 1 2 3; do
+            ./gradlew :app:testDebugUnitTest --stacktrace && exit 0
+            echo "Attempt $i failed; retrying in 60 seconds."
+            sleep 60
+          done
+          exit 1
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace -PdevBuild=${{ github.ref != 'refs/heads/main' }} -PappVersionName=${{ steps.version.outputs.version }} -PappVersionCode=${{ steps.version.outputs.code }}

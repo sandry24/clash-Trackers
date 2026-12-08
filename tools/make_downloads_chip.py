@@ -7,7 +7,7 @@ Without a count it asks the GitHub API for the total over all releases (needs ne
 import json, math, os, sys, urllib.request
 
 REPO = "Killersparrow1/clash-Trackers"
-OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "chip_downloads.svg")
+OUT = os.environ.get("CHIP_OUT") or os.path.join(os.path.dirname(__file__), "..", "docs", "chip_downloads.svg")
 
 
 def total() -> int:

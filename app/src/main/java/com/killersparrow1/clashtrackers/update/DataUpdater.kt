@@ -59,17 +59,46 @@ object DataUpdater {
         return true
     }
 
+    private const val MAX_LOG = 40
+
+    /** One line per check or install, newest first, kept on the phone for the developer options. */
+    fun logLines(c: Context): List<String> = prefs(c).getString("log", "").orEmpty().split('\n').filter { it.isNotBlank() }
+
+    fun clearLog(c: Context) { prefs(c).edit().remove("log").apply() }
+
+    fun log(c: Context, text: String) {
+        val stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm:ss", java.util.Locale.ENGLISH))
+        val lines = listOf("$stamp  ${text.replace('\n', ' ')}") + logLines(c)
+        prefs(c).edit().putString("log", lines.take(MAX_LOG).joinToString("\n")).apply()
+    }
+
+    /** What a downloaded file holds compared with the data in use, for the log. */
+    fun describe(c: Context, r: Remote): String {
+        val cur = MaxDataStore.get(c)
+        val src = if (MaxDataStore.isDownloaded(c)) "downloaded" else "built-in"
+        return "file: Town Hall ${r.data.maxTownHall}, ${r.data.items.size} items (in use, $src: Town Hall ${cur.maxTownHall}, ${cur.items.size} items)" +
+            (r.lastModified?.let { ", source dated $it" } ?: "")
+    }
+
     /** Called when the app opens. Quiet: any failure is ignored and the data in use stays. */
     suspend fun refreshIfDue(c: Context) {
         if (!auto(c)) return
         val now = System.currentTimeMillis()
         if (now - prefs(c).getLong("checked", 0L) in 0 until MIN_GAP_MS) return
         prefs(c).edit().putLong("checked", now).apply()
-        runCatching {
-            val remote = fetch(c, ifModifiedSince = prefs(c).getString("last_modified", null)) ?: return@runCatching
-            installIfBetter(c, remote)
+        try {
+            val remote = fetch(c, ifModifiedSince = prefs(c).getString("last_modified", null))
+            if (remote == null) {
+                log(c, "Auto check: source unchanged since last time (nothing downloaded)")
+                return
+            }
+            val what = describe(c, remote)
+            val installed = installIfBetter(c, remote)
+            log(c, if (installed) "Auto check: installed new data, $what" else "Auto check: nothing better, $what")
             // Remembered even when nothing needed installing, so the same file is not downloaded again next time.
             remote.lastModified?.let { prefs(c).edit().putString("last_modified", it).apply() }
+        } catch (e: Exception) {
+            log(c, "Auto check failed: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 

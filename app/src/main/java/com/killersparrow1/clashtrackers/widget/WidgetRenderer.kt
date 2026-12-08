@@ -75,7 +75,7 @@ class WidgetRenderer(private val context: Context) {
         val fillId: Int = R.id.row_fill,
     )
 
-    private val ROW_FILLS = intArrayOf(R.id.row_fill, R.id.row_fill_clash, R.id.row_fill_dark, R.id.row_fill_light)
+    private val ROW_FILLS = intArrayOf(R.id.row_fill, R.id.row_fill_clash, R.id.row_fill_dark, R.id.row_fill_light, R.id.row_fill_xmas)
 
     /** Shows only the progress bar that belongs to [theme] (Material You keeps the system accent) and returns its id. */
     private fun showFill(v: RemoteViews, id: Int): Int {
@@ -88,11 +88,22 @@ class WidgetRenderer(private val context: Context) {
             "clash" -> R.id.row_fill_clash
             "dark" -> R.id.row_fill_dark
             "light" -> R.id.row_fill_light
-            else -> R.id.row_fill
+            else -> if (com.killersparrow1.clashtrackers.core.WinterVillage.isWinter(theme)) R.id.row_fill_xmas else R.id.row_fill
         },
     )
 
-    private fun basePalette(theme: String): Palette = when (theme) {
+    private fun basePalette(theme: String): Palette = when {
+        com.killersparrow1.clashtrackers.core.WinterVillage.isWinter(theme) -> Palette(
+            R.drawable.widget_panel_xmas, R.drawable.row_slot_xmas, R.drawable.row_done_xmas,
+            R.drawable.pill_on_xmas, R.drawable.pill_off_xmas, R.drawable.icon_slot_xmas,
+            R.drawable.btn_sync_xmas, R.drawable.btn_plus_xmas, R.drawable.btn_helper_xmas,
+            0xFF0F1F33.toInt(), 0xFF2F4560.toInt(), 0xFF9E2B21.toInt(), 0xFF1F7A45.toInt(),
+            0xFFA34E00.toInt(), 0xFFB3261E.toInt(), 0xFFFFFFFF.toInt(),
+        )
+        else -> basePaletteByName(theme)
+    }
+
+    private fun basePaletteByName(theme: String): Palette = when (theme) {
         "clash" -> Palette(
             R.drawable.widget_panel_clash, R.drawable.row_slot_clash, R.drawable.row_done_clash,
             R.drawable.pill_on_clash, R.drawable.pill_off_clash, R.drawable.icon_slot_clash,
@@ -187,7 +198,7 @@ class WidgetRenderer(private val context: Context) {
     }
 
     private fun renderLarge(model: WidgetModel, liveCountdown: Boolean, options: Bundle?, appWidgetId: Int): RemoteViews {
-        val rv = RemoteViews(pkg, R.layout.widget_root_scroll)
+        val rv = RemoteViews(pkg, WidgetFonts.layout(R.layout.widget_root_scroll))
         val sync = syncIntent()
         val t = palette(model.widgetTheme)
         rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
@@ -195,8 +206,23 @@ class WidgetRenderer(private val context: Context) {
         rv.setOnClickPendingIntent(R.id.sync_button, sync)
         rv.setTextViewText(R.id.who, title(model, t))
         rv.setTextColor(R.id.who, t.text)
+        WidgetTextImage.apply(
+            context, rv, R.id.who, R.id.who_img,
+            listOfNotNull(
+                WidgetTextImage.Part(model.playerName, 17f, t.text),
+                model.townHall?.let { WidgetTextImage.Part(" TH$it", 12f, t.gold) },
+            ),
+            maxWidthDp = 190f,
+        )
         rv.setTextViewText(R.id.lbl_sync, lctx.getString(R.string.widget_sync))
         rv.setTextColor(R.id.lbl_sync, t.syncText)
+        xmasTree(rv, t)
+        if (isWinterPalette(t)) {
+            // Keep the footer clear of the panel's rounded bottom corners.
+            val dp = context.resources.displayMetrics.density
+            rv.setViewPadding(R.id.foot_left, (8 * dp).toInt(), 0, (4 * dp).toInt(), (5 * dp).toInt())
+            rv.setViewPadding(R.id.foot_right, 0, 0, (10 * dp).toInt(), (5 * dp).toInt())
+        }
 
         if (!model.hasData) {
             rv.setViewVisibility(R.id.content, View.GONE)
@@ -328,7 +354,7 @@ class WidgetRenderer(private val context: Context) {
     }
 
     private fun renderSmall(model: WidgetModel, liveCountdown: Boolean, options: Bundle?, appWidgetId: Int): RemoteViews {
-        val rv = RemoteViews(pkg, R.layout.widget_root_small)
+        val rv = RemoteViews(pkg, WidgetFonts.layout(R.layout.widget_root_small))
         val sync = syncIntent()
         val t = palette(model.widgetTheme)
         rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
@@ -362,7 +388,7 @@ class WidgetRenderer(private val context: Context) {
         } else {
             model
         }
-        val v = RemoteViews(pkg, R.layout.widget_tile)
+        val v = RemoteViews(pkg, WidgetFonts.layout(R.layout.widget_tile))
         v.setInt(R.id.tile, "setBackgroundResource", t.rowSlot)
         val icon = row.iconIds.firstNotNullOfOrNull { icons.bitmapForLevel(it, row.iconLevel, (34 * density).roundToInt()) }
         if (icon != null) {
@@ -395,7 +421,7 @@ class WidgetRenderer(private val context: Context) {
                     } else {
                         v.setTextViewText(R.id.tile_btn_text, "H")
                         v.setTextColor(R.id.tile_btn_text, t.syncText)
-                        v.setTextViewTextSize(R.id.tile_btn_text, android.util.TypedValue.COMPLEX_UNIT_DIP, 10f)
+                        v.setTextViewTextSize(R.id.tile_btn_text, android.util.TypedValue.COMPLEX_UNIT_DIP, WidgetFonts.size(10f))
                     }
                 }
             }
@@ -429,6 +455,20 @@ class WidgetRenderer(private val context: Context) {
         return v
     }
 
+    private fun isWinterPalette(t: Palette) = t.panel == R.drawable.widget_panel_xmas
+
+    /** The Clashmas Tree of the current year in the header (Winter Village only; hidden when no picture is available). */
+    private fun xmasTree(rv: RemoteViews, t: Palette) {
+        val tree = if (isWinterPalette(t)) ClashmasTree.bitmap(context, heightPx = (38 * context.resources.displayMetrics.density).toInt()) else null
+        if (tree != null) {
+            rv.setImageViewBitmap(R.id.xmas_tree, tree)
+            rv.setViewVisibility(R.id.xmas_tree, View.VISIBLE)
+        } else {
+            rv.setViewVisibility(R.id.xmas_tree, View.GONE)
+        }
+        if (isWinterPalette(t)) ClashmasTree.ensureCurrent(context) // fetch a newer year in the background if there is one
+    }
+
     private fun row(model: WidgetRow, compact: Boolean, live: Boolean, nowMs: Long, elapsed: Long, accountTag: String, t: Palette, inList: Boolean = false): RemoteViews {
         // The model already marks a row done Finish.GRACE_SEC early. This also covers a model built a
         // moment before this render, so a chronometer is never started at or past its finish.
@@ -437,7 +477,7 @@ class WidgetRenderer(private val context: Context) {
         } else {
             model
         }
-        val v = RemoteViews(pkg, if (compact) R.layout.widget_row_compact else R.layout.widget_row)
+        val v = RemoteViews(pkg, if (compact) WidgetFonts.layout(R.layout.widget_row_compact) else WidgetFonts.layout(R.layout.widget_row))
         val fillId = showFill(v, t.fillId)
         val iconPx = ((if (compact) 20 else 24) * density).roundToInt()
         if (inList) {
@@ -457,7 +497,7 @@ class WidgetRenderer(private val context: Context) {
             v.setViewVisibility(R.id.row_btn_text, View.VISIBLE)
             v.setTextViewText(R.id.row_btn_text, "+")
             v.setTextColor(R.id.row_btn_text, 0xFFFFFFFF.toInt())
-            v.setTextViewTextSize(R.id.row_btn_text, android.util.TypedValue.COMPLEX_UNIT_DIP, 15f)
+            v.setTextViewTextSize(R.id.row_btn_text, android.util.TypedValue.COMPLEX_UNIT_DIP, WidgetFonts.size(15f))
             v.setInt(R.id.row_btn, "setBackgroundResource", t.plusButton)
         }
         v.setInt(R.id.row, "setBackgroundResource", if (row.kind == RowKind.RUNNING) t.rowSlot else t.rowDone)
@@ -482,6 +522,7 @@ class WidgetRenderer(private val context: Context) {
         }
         v.setTextViewText(R.id.row_name, row.name)
         v.setTextColor(R.id.row_name, t.text)
+        WidgetTextImage.apply(context, v, R.id.row_name, R.id.row_name_img, listOf(WidgetTextImage.Part(row.name, 13.5f, t.text)), maxWidthDp = 120f)
         // Finished rows show just the name (e.g. "Inferno Tower   Completed ✓").
         val level = row.levelText?.takeIf { row.kind == RowKind.RUNNING }
         v.setViewVisibility(R.id.row_arrow, if (level != null && row.showArrow) View.VISIBLE else View.GONE)
@@ -489,12 +530,13 @@ class WidgetRenderer(private val context: Context) {
         if (level != null) {
             v.setTextViewText(R.id.row_level, level)
             v.setTextColor(R.id.row_level, t.sub)
+            WidgetTextImage.apply(context, v, R.id.row_level, R.id.row_level_img, listOf(WidgetTextImage.Part(level, 11f, t.sub)), maxWidthDp = 40f)
         } else {
             v.setViewVisibility(R.id.row_level, View.GONE)
+            v.setViewVisibility(R.id.row_level_img, View.GONE)
         }
         v.setTextColor(R.id.row_chrono, t.text)
         v.setTextColor(R.id.row_text, t.text)
-        v.setInt(R.id.row_check, "setColorFilter", t.goblin)
 
         when (row.kind) {
             RowKind.RUNNING -> {
@@ -546,7 +588,7 @@ class WidgetRenderer(private val context: Context) {
                 } else {
                     v.setTextViewText(R.id.row_btn_text, "H")
                     v.setTextColor(R.id.row_btn_text, t.syncText)
-                    v.setTextViewTextSize(R.id.row_btn_text, android.util.TypedValue.COMPLEX_UNIT_DIP, 10f)
+                    v.setTextViewTextSize(R.id.row_btn_text, android.util.TypedValue.COMPLEX_UNIT_DIP, WidgetFonts.size(10f))
                 }
             }
         }
@@ -647,13 +689,13 @@ class WidgetRenderer(private val context: Context) {
         val elapsed = SystemClock.elapsedRealtime()
         rows.forEach { line.addView(R.id.tile_row, tile(it, live, nowMs, elapsed, model.accountTag, t)) }
         repeat(cols - rows.size) {
-            line.addView(R.id.tile_row, RemoteViews(pkg, R.layout.widget_tile).also { f -> f.setViewVisibility(R.id.tile, View.INVISIBLE) })
+            line.addView(R.id.tile_row, RemoteViews(pkg, WidgetFonts.layout(R.layout.widget_tile)).also { f -> f.setViewVisibility(R.id.tile, View.INVISIBLE) })
         }
         return line
     }
 
     fun headerView(h: ListItem.Header, model: WidgetModel, t: Palette): RemoteViews {
-        val v = RemoteViews(pkg, R.layout.widget_list_header)
+        val v = RemoteViews(pkg, WidgetFonts.layout(R.layout.widget_list_header))
         v.setTextViewText(R.id.hdr_label, h.title)
         v.setTextColor(R.id.hdr_label, t.gold)
         for (slot in h.pills) when (slot) {

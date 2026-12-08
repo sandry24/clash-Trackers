@@ -39,7 +39,8 @@ object EventAlerts {
     fun enabled(c: Context) = p(c).getBoolean("enabled", true)
     fun setEnabled(c: Context, on: Boolean) { p(c).edit().putBoolean("enabled", on).apply(); schedule(c) }
 
-    fun eventOn(c: Context, id: String) = p(c).getBoolean("ev_$id", true)
+    /** Every event follows the one switch now; the old per-event choices are ignored so none stay silently off. */
+    fun eventOn(c: Context, id: String) = true
     fun setEventOn(c: Context, id: String, on: Boolean) { p(c).edit().putBoolean("ev_$id", on).apply(); schedule(c) }
 
     fun leadSec(c: Context) = p(c).getLong("lead", 6 * 3600L)

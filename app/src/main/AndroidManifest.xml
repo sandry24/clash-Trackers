@@ -169,6 +169,32 @@
         </activity>
 
 
+        <!-- "Helper is ready" alerts (notify/HelperAlerts.kt). -->
+        <receiver
+            android:name=".notify.HelperAlertReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Festival wishes: re-plan after boot, update, date or time-zone change (notify/festival). -->
+        <receiver
+            android:name=".notify.festival.FestivalReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver android:name=".notify.festival.FestivalActionReceiver" android:exported="false" />
+
         <!-- Alerts for the Clash tab's events (notify/EventAlerts.kt). -->
         <receiver
             android:name=".notify.EventAlertReceiver"

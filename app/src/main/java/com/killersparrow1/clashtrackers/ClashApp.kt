@@ -3,6 +3,7 @@ package com.killersparrow1.clashtrackers
 import android.app.Application
 import android.content.Context
 import com.killersparrow1.clashtrackers.crash.CrashReporter
+import kotlinx.coroutines.launch
 
 /**
  * Installs the crash catcher as early as possible: `attachBaseContext` runs before any
@@ -15,6 +16,16 @@ class ClashApp : Application() {
         super.onCreate()
         // Event alerts keep one alarm for the next alert; make sure it exists (it is cleared by force-stop, not by a reboot).
         runCatching { if (!CrashReporter.isCrashProcess(this)) com.killersparrow1.clashtrackers.notify.EventAlerts.schedule(this) }
+        runCatching { if (!CrashReporter.isCrashProcess(this)) com.killersparrow1.clashtrackers.notify.HelperAlerts.schedule(this) }
+        com.killersparrow1.clashtrackers.widget.WidgetFonts.init(this)
+        // Festival wishes: keep the pending jobs in step with the date, the settings and the catalog (a no-op while the switch is off).
+        runCatching {
+            if (!CrashReporter.isCrashProcess(this)) {
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                    runCatching { com.killersparrow1.clashtrackers.notify.festival.FestivalScheduler.reschedule(this@ClashApp) }
+                }
+            }
+        }
         runCatching { com.killersparrow1.clashtrackers.ui.ScrollBlurSetting.init(this) }
         runCatching { com.killersparrow1.clashtrackers.ui.GlassSetting.init(this) }
         // Optional Shizuku auto-import: reconnects whenever Shizuku (re)starts. A no-op when the user never turned it on.

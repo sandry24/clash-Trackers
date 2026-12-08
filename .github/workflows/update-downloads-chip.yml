@@ -1,0 +1,41 @@
+name: Update downloads chip
+
+# The README's "Downloads" pill is a picture, so its number only changes when the picture is redrawn.
+# This redraws it every day from the GitHub release download counts and keeps it on its own "badges" branch,
+# so main is never touched. Run it by hand from the Actions tab to refresh it right away.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  chip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Draw the chip
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CHIP_OUT: ${{ runner.temp }}/chip_downloads.svg
+        run: python3 tools/make_downloads_chip.py
+      - name: Publish it on the badges branch
+        env:
+          CHIP: ${{ runner.temp }}/chip_downloads.svg
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin badges >/dev/null 2>&1; then
+            git fetch origin badges
+            git checkout -B badges origin/badges
+          else
+            git checkout --orphan badges
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+          cp "$CHIP" chip_downloads.svg
+          git add chip_downloads.svg
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git commit -m "Update downloads chip"
+          git push origin badges

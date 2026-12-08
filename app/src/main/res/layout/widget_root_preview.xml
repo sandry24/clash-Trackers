@@ -7,27 +7,27 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical"
             android:orientation="horizontal" android:paddingStart="4dp" android:paddingTop="2dp" android:paddingEnd="4dp" android:paddingBottom="6dp">
             <TextView style="@style/WidgetText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:ellipsize="end" android:fontFamily="@font/lilita_one" android:singleLine="true" android:text="Chief" android:textSize="17dp" />
+                android:ellipsize="end" android:fontFamily="@font/lilita_family" android:singleLine="true" android:text="Chief" android:textSize="17dp" />
             <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/btn_sync"
                 android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingTop="4dp" android:paddingEnd="10dp" android:paddingBottom="6dp">
                 <ImageView android:layout_width="13dp" android:layout_height="13dp" android:layout_marginEnd="5dp" android:src="@drawable/ic_sync" />
-                <TextView style="@style/WidgetText" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                <TextView style="@style/WidgetText" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:shadowDy="0" android:shadowRadius="0" android:text="@string/widget_sync" android:textColor="@color/w_sync_text" android:textSize="13dp" />
             </LinearLayout>
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="2dp" android:layout_marginTop="4dp"
             android:layout_marginEnd="2dp" android:layout_marginBottom="3dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="2dp" android:paddingEnd="2dp">
-            <TextView style="@style/WidgetText.Section" android:fontFamily="@font/lilita_one" android:layout_width="0dp" android:layout_height="wrap_content"
+            <TextView style="@style/WidgetText.Section" android:fontFamily="@font/lilita_family" android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:text="Builders 5/5" />
             <LinearLayout android:layout_width="wrap_content" android:layout_height="22dp" android:background="@drawable/pill_off" android:gravity="center_vertical"
                 android:orientation="horizontal" android:paddingStart="7dp" android:paddingEnd="7dp">
                 <ImageView android:layout_width="14dp" android:layout_height="14dp" android:layout_marginEnd="3dp" android:src="@drawable/ic_builder_bite" />
-                <TextView style="@style/WidgetText.Pill" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Bite" />
+                <TextView style="@style/WidgetText.Pill" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Bite" />
             </LinearLayout>
             <LinearLayout android:layout_width="wrap_content" android:layout_height="22dp" android:layout_marginStart="5dp" android:background="@drawable/pill_off"
                 android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="7dp" android:paddingEnd="7dp">
                 <ImageView android:layout_width="14dp" android:layout_height="14dp" android:layout_marginEnd="3dp" android:src="@drawable/ic_builder_potion" />
-                <TextView style="@style/WidgetText.Pill" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="+1" />
+                <TextView style="@style/WidgetText.Pill" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="+1" />
             </LinearLayout>
         </LinearLayout>
         <FrameLayout android:layout_width="match_parent" android:layout_height="30dp" android:layout_marginBottom="3dp" android:background="@drawable/row_slot">
@@ -40,14 +40,14 @@
                         android:padding="1dp" android:scaleType="fitCenter" android:src="@drawable/prev_queen" />
                 </FrameLayout>
                 <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
-                    <TextView style="@style/WidgetText.Name" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView style="@style/WidgetText.Name" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:singleLine="true" android:text="Archer Queen" android:textSize="13.5dp" />
                     <ImageView android:layout_width="10dp" android:layout_height="10dp" android:layout_marginStart="4dp" android:layout_marginEnd="2dp" android:src="@drawable/ic_arrow" />
-                    <TextView style="@style/WidgetText.Level" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView style="@style/WidgetText.Level" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginStart="2dp" android:text="63" android:textSize="11dp" />
                 </LinearLayout>
                 <ImageView android:layout_width="12dp" android:layout_height="12dp" android:layout_marginStart="4dp" android:layout_marginEnd="3dp" android:src="@drawable/ic_clock" />
-                <TextView style="@style/WidgetText.Time" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                <TextView style="@style/WidgetText.Time" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:paddingEnd="4dp" android:text="2:51:02" android:textSize="13dp" />
             <FrameLayout android:layout_width="22dp" android:layout_height="22dp" android:layout_marginEnd="4dp" android:background="@drawable/btn_plus">
                 <TextView style="@style/WidgetSmallSans" android:layout_width="match_parent" android:layout_height="match_parent"
@@ -65,14 +65,14 @@
                         android:padding="1dp" android:scaleType="fitCenter" android:src="@drawable/prev_cannon" />
                 </FrameLayout>
                 <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
-                    <TextView style="@style/WidgetText.Name" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView style="@style/WidgetText.Name" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:singleLine="true" android:text="Cannon" android:textSize="13.5dp" />
                     <ImageView android:layout_width="10dp" android:layout_height="10dp" android:layout_marginStart="4dp" android:layout_marginEnd="2dp" android:src="@drawable/ic_arrow" />
-                    <TextView style="@style/WidgetText.Level" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView style="@style/WidgetText.Level" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginStart="2dp" android:text="21" android:textSize="11dp" />
                 </LinearLayout>
                 <ImageView android:layout_width="12dp" android:layout_height="12dp" android:layout_marginStart="4dp" android:layout_marginEnd="3dp" android:src="@drawable/ic_clock" />
-                <TextView style="@style/WidgetText.Time" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                <TextView style="@style/WidgetText.Time" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:paddingEnd="4dp" android:text="1d 4h" android:textSize="13dp" />
             <FrameLayout android:layout_width="22dp" android:layout_height="22dp" android:layout_marginEnd="4dp" android:background="@drawable/btn_plus">
                 <TextView style="@style/WidgetSmallSans" android:layout_width="match_parent" android:layout_height="match_parent"
@@ -90,14 +90,14 @@
                         android:padding="1dp" android:scaleType="fitCenter" android:src="@drawable/prev_wizard" />
                 </FrameLayout>
                 <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
-                    <TextView style="@style/WidgetText.Name" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView style="@style/WidgetText.Name" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:singleLine="true" android:text="Wizard Tower" android:textSize="13.5dp" />
                     <ImageView android:layout_width="10dp" android:layout_height="10dp" android:layout_marginStart="4dp" android:layout_marginEnd="2dp" android:src="@drawable/ic_arrow" />
-                    <TextView style="@style/WidgetText.Level" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView style="@style/WidgetText.Level" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginStart="2dp" android:text="17" android:textSize="11dp" />
                 </LinearLayout>
                 <ImageView android:layout_width="12dp" android:layout_height="12dp" android:layout_marginStart="4dp" android:layout_marginEnd="3dp" android:src="@drawable/ic_clock" />
-                <TextView style="@style/WidgetText.Time" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                <TextView style="@style/WidgetText.Time" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:paddingEnd="4dp" android:text="5d 2h" android:textSize="13dp" />
             <FrameLayout android:layout_width="22dp" android:layout_height="22dp" android:layout_marginEnd="4dp" android:background="@drawable/btn_plus">
                 <TextView style="@style/WidgetSmallSans" android:layout_width="match_parent" android:layout_height="match_parent"
@@ -115,14 +115,14 @@
                         android:padding="1dp" android:scaleType="fitCenter" android:src="@drawable/prev_lab" />
                 </FrameLayout>
                 <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
-                    <TextView style="@style/WidgetText.Name" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView style="@style/WidgetText.Name" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:singleLine="true" android:text="Laboratory" android:textSize="13.5dp" />
                     <ImageView android:layout_width="10dp" android:layout_height="10dp" android:layout_marginStart="4dp" android:layout_marginEnd="2dp" android:src="@drawable/ic_arrow" />
-                    <TextView style="@style/WidgetText.Level" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView style="@style/WidgetText.Level" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginStart="2dp" android:text="16" android:textSize="11dp" />
                 </LinearLayout>
                 <ImageView android:layout_width="12dp" android:layout_height="12dp" android:layout_marginStart="4dp" android:layout_marginEnd="3dp" android:src="@drawable/ic_clock" />
-                <TextView style="@style/WidgetText.Time" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                <TextView style="@style/WidgetText.Time" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:paddingEnd="4dp" android:text="3d 9h" android:textSize="13dp" />
             <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_marginEnd="4dp" android:visibility="invisible" />
             </LinearLayout>
@@ -137,14 +137,14 @@
                         android:padding="1dp" android:scaleType="fitCenter" android:src="@drawable/prev_pet" />
                 </FrameLayout>
                 <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
-                    <TextView style="@style/WidgetText.Name" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView style="@style/WidgetText.Name" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:singleLine="true" android:text="Pet House" android:textSize="13.5dp" />
                     <ImageView android:layout_width="10dp" android:layout_height="10dp" android:layout_marginStart="4dp" android:layout_marginEnd="2dp" android:src="@drawable/ic_arrow" />
-                    <TextView style="@style/WidgetText.Level" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView style="@style/WidgetText.Level" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginStart="2dp" android:text="6" android:textSize="11dp" />
                 </LinearLayout>
                 <ImageView android:layout_width="12dp" android:layout_height="12dp" android:layout_marginStart="4dp" android:layout_marginEnd="3dp" android:src="@drawable/ic_clock" />
-                <TextView style="@style/WidgetText.Time" android:fontFamily="@font/lilita_one" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                <TextView style="@style/WidgetText.Time" android:fontFamily="@font/lilita_family" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:paddingEnd="4dp" android:text="2:05:09" android:textSize="13dp" />
             <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_marginEnd="4dp" android:visibility="invisible" />
             </LinearLayout>

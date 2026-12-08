@@ -120,7 +120,10 @@ object Notifier {
     }
 
     /** Posts one notification per finished job; returns false if notifications are blocked. */
-    fun post(context: Context, notices: List<FinishNotice>, accountName: String?, accountTag: String?, multipleAccounts: Boolean): Boolean {
+    fun post(
+        context: Context, notices: List<FinishNotice>, accountName: String?, accountTag: String?, multipleAccounts: Boolean,
+        labLevel: Int? = null, petHouseLevel: Int? = null,
+    ): Boolean {
         if (!allowed(context)) return false
         ensureChannel(context)
         val nm = NotificationManagerCompat.from(context)
@@ -133,12 +136,15 @@ object Notifier {
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle("$titlePrefix${n.title}")
                 .setContentText(n.text)
+                .setStyle(inbox(n.text, if (multipleAccounts && accountName != null) "Village: $accountName ($accountTag)" else null))
+                .addAction(0, context.getString(R.string.notif_action_open), openIntent(context))
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 // Several upgrades finishing together: only the first one makes a sound.
                 .setSilent(index > 0)
-                .setContentIntent(openIntent(context))
+                .setContentIntent(appIntent(context))
+                .apply { if (hasBuilderSticker(n.title)) stickerFor(context, n.title, labLevel, petHouseLevel)?.let { setLargeIcon(it) } }
                 .build()
             try {
                 val id = n.jobKey.hashCode() xor (accountTag?.hashCode() ?: 0)
@@ -150,6 +156,22 @@ object Notifier {
         return true
     }
 
+    /**
+     * Developer check with real data: the selected village's next-finishing upgrade of [category], shown the way a real alert
+     * would be. Returns false when that village has no such upgrade (the caller then sends the fixed sample).
+     */
+    suspend fun testWithVillage(context: Context, category: com.killersparrow1.clashtrackers.core.JobCategory): Boolean {
+        val repo = com.killersparrow1.clashtrackers.data.StateRepository(context.applicationContext)
+        val export = repo.currentState().export ?: return false
+        val job = export.jobs.filter { it.category == category && !it.isGoblin }.minByOrNull { it.remainingAtT0 } ?: return false
+        val notice = com.killersparrow1.clashtrackers.core.FinishNotices.notice(job, com.killersparrow1.clashtrackers.data.Names.get(context))
+        return post(
+            context, listOf(notice), null, null, false,
+            labLevel = export.labLevel,
+            petHouseLevel = export.ownedLevels[1000068]?.maxOrNull(),
+        )
+    }
+
     /** Developer sound check: one sample notification on the given channel (ids 7201+ keep them from replacing each other). */
     fun test(context: Context, channel: String, title: String, id: Int): Boolean {
         if (!allowed(context)) return false
@@ -157,18 +179,74 @@ object Notifier {
         val n = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setContentTitle(title)
-            .setContentText("Sound check")
+            .setContentText(if (title.startsWith("Builder free")) "Inferno Tower reached level 12." else "Sound check")
+            .setStyle(inbox(if (title.startsWith("Builder free")) "Inferno Tower reached level 12." else "Sound check", "Sample alert, not your village"))
+            .apply { if (hasBuilderSticker(title)) addAction(0, context.getString(R.string.notif_action_open), openIntent(context)) }
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .setContentIntent(openIntent(context))
+            .setContentIntent(appIntent(context))
+            .apply { if (hasBuilderSticker(title)) stickerFor(context, title, null, null)?.let { setLargeIcon(it) } }
             .build()
         return try { NotificationManagerCompat.from(context).notify(id, n); true } catch (e: SecurityException) { false }
+    }
+
+    private val stickers = HashMap<String, android.graphics.Bitmap>()
+
+    /**
+     * The picture on the right of an alert: the Laboratory (at its current level) for lab alerts, the Pet House for pet alerts,
+     * else the builder waving. Levels come from the last export; without one, or before that level's art has been downloaded,
+     * the bundled picture is used.
+     */
+    private fun stickerFor(context: Context, title: String, labLevel: Int?, petHouseLevel: Int?): android.graphics.Bitmap? {
+        val size = (64 * context.resources.displayMetrics.density).toInt().coerceAtLeast(64)
+        return when {
+            title.startsWith("Lab ") -> com.killersparrow1.clashtrackers.widget.WidgetIcons.get(context).bitmapForLevel(1000007, labLevel, size)
+            title.startsWith("Pet house") -> com.killersparrow1.clashtrackers.widget.WidgetIcons.get(context).bitmapForLevel(1000068, petHouseLevel, size)
+            else -> sticker(context, "celebration/builder_wave.webp")
+        }
+    }
+
+    /** The alert titles that get a picture: builder, lab, pet house and star lab alerts, not the Clock Tower one. */
+    internal fun hasBuilderSticker(title: String) = FREE_TITLES.any { title.startsWith(it) }
+
+    private val FREE_TITLES = listOf(
+        "Builder free", "Builder is still free", "Lab free", "Lab is still free", "Pet house free",
+        "Builder Base builder free", "Star Lab free", "Goblin Builder done",
+    )
+
+    /**
+     * An asset picture for the notification. Android draws it as a still image, so an animated sticker shows its first frame.
+     * Null (no picture) if it can't be read.
+     */
+    private fun sticker(context: Context, path: String): android.graphics.Bitmap? {
+        stickers[path]?.let { return it }
+        val size = (64 * context.resources.displayMetrics.density).toInt().coerceAtLeast(64)
+        val bmp = runCatching {
+            context.assets.open(path).use { android.graphics.BitmapFactory.decodeStream(it) }
+        }.getOrNull() ?: return null
+        val scaled = android.graphics.Bitmap.createScaledBitmap(bmp, size, size * bmp.height / bmp.width.coerceAtLeast(1), true)
+        stickers[path] = scaled
+        return scaled
     }
 
     /** Tapping a notification opens Clash of Clans if it's installed, otherwise this app. */
     internal fun openAppIntent(context: Context): PendingIntent = openIntent(context)
 
-    private fun openIntent(context: Context): PendingIntent {
+    /** Expanded layout: the text as short lines (one per sentence), then an optional extra line. */
+    private fun inbox(text: String, extra: String?): NotificationCompat.InboxStyle {
+        val style = NotificationCompat.InboxStyle()
+        text.split('\n', '.').map { it.trim() }.filter { it.isNotEmpty() }.take(5).forEach { style.addLine(it) }
+        extra?.let { style.addLine(it) }
+        return style
+    }
+
+    /** Opens this app. A notification that has a button is shown expanded by Android, so alerts carry this one. */
+    internal fun appIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 1, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    internal fun openIntent(context: Context): PendingIntent {
         val intent = context.packageManager.getLaunchIntentForPackage(CLASH_PACKAGE)
             ?: Intent(context, MainActivity::class.java)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -3,7 +3,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@drawable/widget_panel" android:orientation="vertical" android:padding="10dp">
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="@font/lilita_one"
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="@font/lilita_family"
         android:paddingBottom="6dp" android:singleLine="true" android:text="Chief · Road to max · Town Hall 16"
         android:textColor="@color/w_white" android:textSize="14sp" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
@@ -16,7 +16,7 @@
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
                     android:text="Builders" android:textColor="@color/w_sub" android:textSize="10sp" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_one"
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_family"
                     android:singleLine="true" android:text="42 d" android:textColor="@color/w_white" android:textSize="15sp" />
             </LinearLayout>
         </LinearLayout>
@@ -28,7 +28,7 @@
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
                     android:text="Laboratory" android:textColor="@color/w_sub" android:textSize="10sp" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_one"
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_family"
                     android:singleLine="true" android:text="31 d" android:textColor="@color/w_white" android:textSize="15sp" />
             </LinearLayout>
         </LinearLayout>
@@ -40,7 +40,7 @@
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
                     android:text="Pet House" android:textColor="@color/w_sub" android:textSize="10sp" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_one"
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_family"
                     android:singleLine="true" android:text="6 d" android:textColor="@color/w_white" android:textSize="15sp" />
             </LinearLayout>
         </LinearLayout>
@@ -54,7 +54,7 @@
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
                     android:text="Gold" android:textColor="@color/w_sub" android:textSize="10sp" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_one"
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_family"
                     android:singleLine="true" android:text="182M" android:textColor="@color/w_white" android:textSize="15sp" />
             </LinearLayout>
         </LinearLayout>
@@ -66,7 +66,7 @@
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
                     android:text="Elixir" android:textColor="@color/w_sub" android:textSize="10sp" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_one"
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_family"
                     android:singleLine="true" android:text="204M" android:textColor="@color/w_white" android:textSize="15sp" />
             </LinearLayout>
         </LinearLayout>
@@ -78,7 +78,7 @@
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
                     android:text="Dark Elixir" android:textColor="@color/w_sub" android:textSize="10sp" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_one"
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/lilita_family"
                     android:singleLine="true" android:text="3.1M" android:textColor="@color/w_white" android:textSize="15sp" />
             </LinearLayout>
         </LinearLayout>

@@ -109,7 +109,7 @@ class WidgetListService : RemoteViewsService() {
         private fun buildView(position: Int): RemoteViews {
             val m = model
             val item = items.getOrNull(position)
-            if (m == null || item == null) return RemoteViews(context.packageName, com.killersparrow1.clashtrackers.R.layout.widget_list_header)
+            if (m == null || item == null) return RemoteViews(context.packageName, WidgetFonts.layout(com.killersparrow1.clashtrackers.R.layout.widget_list_header))
             val t = renderer.themePalette(m.widgetTheme)
             if (minimal) {
                 return when (item) {
@@ -126,7 +126,7 @@ class WidgetListService : RemoteViewsService() {
         }
 
         override fun getLoadingView(): RemoteViews? = null
-        override fun getViewTypeCount(): Int = 8
+        override fun getViewTypeCount(): Int = 24 // 8 row layouts x 3 fonts: the launcher counts each layout id it has seen
         override fun getItemId(position: Int): Long = position.toLong()
         override fun hasStableIds(): Boolean = false
     }
