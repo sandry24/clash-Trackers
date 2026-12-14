@@ -159,6 +159,18 @@ class UpgradeRecommenderTest {
         assertEquals(now + 4 * 3600L, run(e, builders = 1, now = now).picks.first().startAt)
     }
 
+    @Test fun aBuilderAlreadyFreeStartsNowEvenInBedtime() {
+        // 23:30, in the bedtime: one builder is free now, the other is on the Army Camp until 02:00.
+        val now = LocalDateTime.of(2026, 11, 14, 23, 30).toEpochSecond(utc)
+        val job = Job(JobCategory.BUILDER, JobSource.BUILDING, armyCamp, 2, remainingAtT0 = (2.5 * 3600).toLong(), helperLinked = false)
+        val e = VillageExport("#T", now, 1, 2, helpers = emptyList(), jobs = listOf(job), ownedLevels = baseLevels + (armyCamp to listOf(3)), upgradingLevels = mapOf(armyCamp to listOf(2)))
+        val picks = run(e, builders = 2, now = now, sleep = SleepWindow(23 * 60, 7 * 60)).picks
+        // You are looking at it, so the free builder's pick starts now, not at 07:00.
+        assertEquals(now, picks[0].startAt)
+        // The builder that frees at 02:00, while you sleep, still waits for 07:00.
+        assertEquals(LocalDateTime.of(2026, 11, 15, 7, 0).toEpochSecond(utc), picks[1].startAt)
+    }
+
     @Test fun withEveryHeroAtItsTargetTheApprenticeGoesWithTheBuilderHeIsOn() {
         // Two builders: one free now, one on a Cannon (with the Apprentice) until tomorrow. The heroes are done.
         val job = Job(JobCategory.BUILDER, JobSource.BUILDING, cannon, 2, remainingAtT0 = day, helperLinked = true)

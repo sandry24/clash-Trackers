@@ -388,7 +388,9 @@ object UpgradeRecommender {
             if (free.isEmpty()) break
             // A builder that frees up while you sleep gets its next upgrade when you wake up.
             val (freeAt, rides) = free.removeAt(0)
-            val startAt = sleep?.nextAwake(freeAt, zone) ?: freeAt
+            // A builder already free when you look starts now, even in your bedtime: you are awake to start it, and the
+            // pick still prefers one that ends while you are awake (one that runs through the night).
+            val startAt = if (freeAt <= now) now else sleep?.nextAwake(freeAt, zone) ?: freeAt
             // Builders still busy on each track when this pick starts.
             val active = running.filter { it.second > startAt }.mapNotNull { itemTrack[it.first.dataId] } +
                 pickedTracks.filter { it.second > startAt }.map { it.first }
