@@ -66,6 +66,12 @@ data class PlanConfig(
     val targets: Map<TrackType, Double> = UpgradeRecommender.TARGETS,
     /** The Laboratory and the Hero Hall go first whenever they can be upgraded. */
     val labFirst: Boolean = true,
+    /**
+     * Heroes with a 100% target (the Queen and the Warden by default) get a builder whenever they are free, like the
+     * bottleneck hero, even when the level ends at night. Off: they wait their turn until their chain sets the date,
+     * which leaves them idle for long stretches and makes them the last thing running if anything slips.
+     */
+    val mainHeroesFirst: Boolean = true,
     /** Offense buildings go before everything but the Lab and the hero priority. */
     val offenseFirst: Boolean = true,
     /**
@@ -129,7 +135,8 @@ data class Recommendation(
  * left to the targets / builders) and the longest hero chain, since a hero takes one builder at a time.
  * Each free builder takes, in order:
  *  1. the Laboratory building, then the Hero Hall, whenever they can be upgraded;
- *  2. the bottleneck hero: one whose chain alone would set the TH-ready date (the Apprentice stays on it);
+ *  2. the bottleneck hero: one whose chain alone would set the TH-ready date (the Apprentice stays on it), and
+ *     with [PlanConfig.mainHeroesFirst] every hero with a 100% target, the longest chain first;
  *  3. offense buildings, until they are all maxed;
  *  3b. a building not built yet (with [PlanConfig.catchUp]): it counts as needed whatever its group's target;
  *  4. otherwise the track furthest below its share: a track with work X needs X / clock builders, and the track's
@@ -392,7 +399,10 @@ object UpgradeRecommender {
             val hallEntry = if (!config.labFirst) null else entries.firstOrNull { it.id == HERO_HALL && candidates(listOf(it), startAt).isNotEmpty() }
             // Tracks behind, most in need of a builder first.
             val byNeed = compareBy<TrackId>({ t -> ideal(t, left0.getValue(t)) - active.count { it == t } }, { t -> leftToTarget(t, byTrack.getValue(t), config) }).reversed()
-            val criticalHero = behind.filter { it.type == TrackType.HERO && chain(it) > 0 && (chain(it) >= clock || it.heroId == home) }
+            val criticalHero = behind.filter {
+                it.type == TrackType.HERO && chain(it) > 0 &&
+                    (chain(it) >= clock || it.heroId == home || (config.mainHeroesFirst && config.target(it) >= 1.0))
+            }
                 .maxByOrNull { chain(it) }
             val offense = if (!config.offenseFirst) null else behind.firstOrNull { it.type == TrackType.OFFENSE }
             // A group with a building not built yet (with the catch-up switch on), most in need first.
@@ -417,6 +427,7 @@ object UpgradeRecommender {
             } else if (criticalHero != null) {
                 // 2. The hero that sets the TH-ready date never waits. With the Apprentice on the bottleneck hero its
                 //    chain can come in just under the builders' workload; it is still his, so it still never waits.
+                //    With mainHeroesFirst, a hero with a 100% target never waits either.
                 track = criticalHero
                 filler = false
             } else if (offense != null) {

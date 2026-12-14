@@ -40,6 +40,7 @@ object PlanConfigStore {
             defaultHeroTarget = d.defaultHeroTarget,
             targets = targets,
             labFirst = p.getBoolean("lab_first", d.labFirst),
+            mainHeroesFirst = p.getBoolean("main_heroes_first", d.mainHeroesFirst),
             offenseFirst = p.getBoolean("offense_first", d.offenseFirst),
             apprenticeOnHeroes = p.getBoolean("apprentice_heroes", d.apprenticeOnHeroes),
             awakeSwitch = p.getBoolean("awake_switch", d.awakeSwitch),
@@ -53,6 +54,7 @@ object PlanConfigStore {
         config.heroTargets.forEach { (id, v) -> e.putInt("$HERO$id", (v * 100).roundToInt()) }
         config.targets.forEach { (t, v) -> e.putInt("$TRACK${t.name}", (v * 100).roundToInt()) }
         e.putBoolean("lab_first", config.labFirst)
+            .putBoolean("main_heroes_first", config.mainHeroesFirst)
             .putBoolean("offense_first", config.offenseFirst)
             .putBoolean("apprentice_heroes", config.apprenticeOnHeroes)
             .putBoolean("awake_switch", config.awakeSwitch)

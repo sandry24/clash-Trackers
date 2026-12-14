@@ -143,6 +143,7 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
         item(key = "priorities") {
             SectionCard(stringResource(R.string.upgrades_priorities_title)) {
                 Toggle(R.string.upgrades_lab_first, R.string.upgrades_lab_first_sub, config.labFirst) { save(config.copy(labFirst = it)) }
+                Toggle(R.string.upgrades_main_heroes, R.string.upgrades_main_heroes_sub, config.mainHeroesFirst) { save(config.copy(mainHeroesFirst = it)) }
                 Toggle(R.string.upgrades_offense_first, R.string.upgrades_offense_first_sub, config.offenseFirst) { save(config.copy(offenseFirst = it)) }
                 Toggle(R.string.upgrades_apprentice_heroes, R.string.upgrades_apprentice_heroes_sub, config.apprenticeOnHeroes) { save(config.copy(apprenticeOnHeroes = it)) }
                 Toggle(R.string.upgrades_awake_switch, R.string.upgrades_awake_switch_sub, config.awakeSwitch) { save(config.copy(awakeSwitch = it)) }

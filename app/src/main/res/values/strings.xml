@@ -472,6 +472,8 @@
     </plurals>
     <string name="upgrades_lab_first">Lab and Hero Hall first</string>
     <string name="upgrades_lab_first_sub">Upgrade the Laboratory and the Hero Hall whenever they can go up.</string>
+    <string name="upgrades_main_heroes">Main heroes never wait</string>
+    <string name="upgrades_main_heroes_sub">A hero with a 100% target (the Queen and the Warden by default) gets the next free builder, even if the level ends at night. Off: he waits his turn until he holds up the Town Hall date.</string>
     <string name="upgrades_offense_first">Offense first</string>
     <string name="upgrades_offense_first_sub">Army buildings go before defenses and storages. Off: they share builders like the other groups.</string>
     <string name="upgrades_apprentice_heroes">Apprentice on heroes</string>

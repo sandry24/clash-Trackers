@@ -41,8 +41,11 @@ class UpgradeRecommenderTest {
 
     private fun run(
         e: VillageExport, builders: Int = 2, now: Long = 0, gold: GoldPassReduction = GoldPassReduction.NONE,
-        sleep: SleepWindow? = null, d: MaxData = data,
-    ) = UpgradeRecommender.compute(d, e, builders, now, { e.timestamp + it.remainingAtT0 }, gold, sleep, utc)!!
+        sleep: SleepWindow? = null, d: MaxData = data, config: PlanConfig = PlanConfig.DEFAULT,
+    ) = UpgradeRecommender.compute(d, e, builders, now, { e.timestamp + it.remainingAtT0 }, gold, sleep, utc, config = config)!!
+
+    /** The defaults, with heroes waiting their turn (to test the rest of the order without the Queen jumping it). */
+    private val heroesWait = PlanConfig(mainHeroesFirst = false)
 
     @Test fun tracksComeFromTheData() {
         fun item(k: Char, c: Char) = MaxItem(k, null, emptyList(), c)
@@ -73,7 +76,7 @@ class UpgradeRecommenderTest {
     @Test fun offenseFirstThenPicksSpreadOverTheTracksThatAreBehind() {
         // Left to target: Queen 5 d (100%), King 2.5 d (75%), Cannons 2 d (50% of 20 d), Army Camp 3 d (100%).
         // Clock = 12.5 d / 2 builders = 6.25 d. Queen needs 5 / 6.25 = 0.8 builders, King 0.4, Cannons 0.32.
-        val rec = run(export(baseLevels))
+        val rec = run(export(baseLevels), config = heroesWait)
         assertEquals(3, rec.picks.size)
         // Offense goes before everything else.
         assertEquals(armyCamp, rec.picks[0].itemId)
@@ -187,7 +190,7 @@ class UpgradeRecommenderTest {
         // One Cannon at 5 is half of the Cannons' time, their 50% target, but the second Cannon is not built yet.
         // The Queen is furthest behind (5 d), yet building the new Cannon (2 d) goes first; it also counts in the date.
         val owned = mapOf(queen to listOf(5), king to listOf(10), cannon to listOf(5), armyCamp to listOf(5), goldMine to listOf(3))
-        val rec = run(export(owned), builders = 1)
+        val rec = run(export(owned), builders = 1, config = heroesWait)
         assertEquals(cannon, rec.picks[0].itemId)
         assertEquals(0, rec.picks[0].fromLevel)
         assertEquals(5, rec.picks[0].reason.catchUpBest)
@@ -195,7 +198,7 @@ class UpgradeRecommenderTest {
         // Only the building is needed, not catching it up past the target: the Queen goes next.
         assertEquals(queen, rec.picks[1].itemId)
         // With the catch-up switch off it is not jumped ahead, but it still counts as needed.
-        val off = UpgradeRecommender.compute(data, export(owned), 1, 0, { it.remainingAtT0 }, config = PlanConfig(catchUp = false))!!
+        val off = UpgradeRecommender.compute(data, export(owned), 1, 0, { it.remainingAtT0 }, config = heroesWait.copy(catchUp = false))!!
         assertEquals(queen, off.picks[0].itemId)
         assertEquals(7 * day, off.thReadyAt)
     }
@@ -345,8 +348,8 @@ class UpgradeRecommenderTest {
         // Two builders need 6.25 d for the 12.5 d of work: longer than the Queen's 5 d, so no hero sets the date.
         val e = export(baseLevels)
         assertNull(apprenticeHero(e, builders = 2))
-        val rec = UpgradeRecommender.compute(data, e, 2, 0, { e.timestamp + it.remainingAtT0 }, apprentice = apprentice)!!
-        // The Queen no longer jumps the queue: offense goes first, and he goes with it.
+        val rec = UpgradeRecommender.compute(data, e, 2, 0, { e.timestamp + it.remainingAtT0 }, apprentice = apprentice, config = heroesWait)!!
+        // With heroes waiting their turn the Queen does not jump the queue: offense goes first, and he goes with it.
         assertEquals(armyCamp, rec.picks[0].itemId)
         assertTrue(rec.picks[0].withApprentice)
         // When that ends he goes with that builder's next upgrade: never on two at once.
@@ -354,6 +357,35 @@ class UpgradeRecommenderTest {
         // His hours count wherever he is: as 6/23 of an extra builder.
         assertEquals(Math.round(12.5 * day / (2 + 6.0 / 23)), rec.thReadyAt)
         assertTrue(rec.thReadyAt < run(e).thReadyAt)
+    }
+
+    @Test fun mainHeroesNeverWaitButSideHeroesDo() {
+        // No hero sets the date (6.25 d of work for 2 builders, the Queen's chain is 5 d), yet the Queen (100% target)
+        // goes first, before offense. The King (75%) still waits his turn: the other builder goes to offense.
+        val e = export(baseLevels)
+        val on = run(e)
+        assertEquals(queen, on.picks[0].itemId)
+        assertNull(on.picks[0].reason.priority)
+        assertEquals(armyCamp, on.picks[1].itemId)
+        assertEquals(PickPriority.OFFENSE, on.picks[1].reason.priority)
+        // When her level ends she goes straight on again.
+        val next = on.picks.first { it.itemId == queen && it.fromLevel == 6 }
+        assertEquals(on.picks[0].finishAt, next.startAt)
+        // Even a level that ends at night: from 08:00 her 20-hour level ends at 04:00, and it still goes first, with the "!".
+        val night = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "$queen":{"k":"h","c":"a","n":null,"l":${levels(10, 20 * 3600L)}},
+                "$armyCamp":{"k":"b","c":"a","n":null,"l":${levels(5, 3600L)}}
+            }}""",
+        )
+        val now = LocalDateTime.of(2026, 11, 14, 8, 0).toEpochSecond(utc)
+        val q = run(export(mapOf(queen to listOf(5), armyCamp to listOf(2))), builders = 1, now = now, sleep = SleepWindow(23 * 60, 7 * 60), d = night).picks.first()
+        assertEquals(queen, q.itemId)
+        assertTrue(q.finishesInBedtime)
+        // Switched off: offense first, as before.
+        assertEquals(armyCamp, run(e, config = heroesWait).picks[0].itemId)
+        // The same date either way: only the order changes.
+        assertEquals(run(e, config = heroesWait).thReadyAt, on.thReadyAt)
     }
 
     @Test fun withoutABottleneckTheApprenticeStaysOnAHeroThatIsUpgrading() {
