@@ -82,8 +82,10 @@ class UpgradeRecommenderTest {
         assertEquals(queen, rec.picks[1].itemId)
         assertEquals(0L, rec.picks[1].startAt)
         assertNull(rec.picks[1].reason.priority)
-        // The third waits for the first builder back (the Army Camp, after a day) and goes to the King.
-        assertEquals(king, rec.picks[2].itemId)
+        // The third waits for the first builder back (after a day). The Queen's level ends then too, and she is still
+        // furthest behind, so her next level goes on: the list shows what each builder will really do next.
+        assertEquals(queen, rec.picks[2].itemId)
+        assertEquals(6, rec.picks[2].fromLevel)
         assertEquals(day, rec.picks[2].startAt)
         assertEquals((6.25 * day).toLong(), rec.thReadyAt)
         assertFalse(rec.ready)
@@ -106,8 +108,9 @@ class UpgradeRecommenderTest {
         val job = Job(JobCategory.BUILDER, JobSource.HERO, queen, 5, remainingAtT0 = 3 * day, helperLinked = false)
         val rec = run(export(baseLevels + (queen to listOf(6)), listOf(job), mapOf(queen to listOf(5))), builders = 3)
         assertTrue(rec.picks.none { it.itemId == queen })
-        // The same hero is never suggested twice in one list either.
-        assertTrue(rec.picks.groupBy { it.itemId }.filterKeys { it == king }.values.all { it.size == 1 })
+        // A hero takes one builder at a time: when he shows up again in the list, it is his next level, after this one ends.
+        val kings = rec.picks.filter { it.itemId == king }
+        kings.zipWithNext().forEach { (a, b) -> assertTrue(b.startAt >= a.finishAt); assertEquals(a.toLevel, b.fromLevel) }
     }
 
     @Test fun whenEveryTrackIsAtItsTargetItIsReadyAndKeepsBuildersBusy() {
@@ -178,6 +181,32 @@ class UpgradeRecommenderTest {
         // Once it is upgrading, the one at 3 is an ordinary pick.
         val next = picks.first { it.itemId == cannon && it.fromLevel == 3 }
         assertNull(next.reason.catchUpBest)
+    }
+
+    @Test fun aBuildingNotBuiltYetIsNeededWhateverItsGroupsTarget() {
+        // One Cannon at 5 is half of the Cannons' time, their 50% target, but the second Cannon is not built yet.
+        // The Queen is furthest behind (5 d), yet building the new Cannon (2 d) goes first; it also counts in the date.
+        val owned = mapOf(queen to listOf(5), king to listOf(10), cannon to listOf(5), armyCamp to listOf(5), goldMine to listOf(3))
+        val rec = run(export(owned), builders = 1)
+        assertEquals(cannon, rec.picks[0].itemId)
+        assertEquals(0, rec.picks[0].fromLevel)
+        assertEquals(5, rec.picks[0].reason.catchUpBest)
+        assertEquals(7 * day, rec.thReadyAt)
+        // Only the building is needed, not catching it up past the target: the Queen goes next.
+        assertEquals(queen, rec.picks[1].itemId)
+        // With the catch-up switch off it is not jumped ahead, but it still counts as needed.
+        val off = UpgradeRecommender.compute(data, export(owned), 1, 0, { it.remainingAtT0 }, config = PlanConfig(catchUp = false))!!
+        assertEquals(queen, off.picks[0].itemId)
+        assertEquals(7 * day, off.thReadyAt)
+    }
+
+    @Test fun aHeroComesBackInTheListWhenHisLevelEnds() {
+        // Only the Queen is behind. One builder: her next level follows when this one ends, on the same builder.
+        val owned = mapOf(queen to listOf(5), king to listOf(10), cannon to listOf(5, 5), armyCamp to listOf(5), goldMine to listOf(3))
+        val picks = run(export(owned), builders = 1).picks
+        assertEquals(listOf(5, 6, 7), picks.map { it.fromLevel })
+        assertTrue(picks.all { it.itemId == queen })
+        picks.zipWithNext().forEach { (a, b) -> assertEquals(a.finishAt, b.startAt) }
     }
 
     @Test fun aCatchUpIsOnlyChosenWhenItEndsWhileAwake() {

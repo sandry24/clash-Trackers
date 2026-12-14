@@ -131,6 +131,7 @@ data class Recommendation(
  *  1. the Laboratory building, then the Hero Hall, whenever they can be upgraded;
  *  2. the bottleneck hero: one whose chain alone would set the TH-ready date (the Apprentice stays on it);
  *  3. offense buildings, until they are all maxed;
+ *  3b. a building not built yet (with [PlanConfig.catchUp]): it counts as needed whatever its group's target;
  *  4. otherwise the track furthest below its share: a track with work X needs X / clock builders, and the track's
  *     count goes up before the next pick, so the picks spread over the tracks that are behind.
  * For 3 and 4: when nothing in that track would end while you are awake, the next track behind that has such an
@@ -241,8 +242,16 @@ object UpgradeRecommender {
         val total = list.sumOf { it.total }
         val running = if (!withRunning) 0L else list.sumOf { e -> e.copies.filter { it.running && it.level > 0 }.sumOf { e.secs(it.level - 1) } }
         val left = list.sumOf { it.left() } + running
-        return (left - Math.round((1 - config.target(track)) * total)).coerceAtLeast(0)
+        val toTarget = (left - Math.round((1 - config.target(track)) * total)).coerceAtLeast(0)
+        // A building you have not built yet is always needed, whatever the group's target.
+        return maxOf(toTarget, unbuilt(track, list))
     }
+
+    /** Builder seconds to build every copy not built yet (level 0) in a group; heroes are unlocked, not built. */
+    private fun unbuilt(track: TrackId, list: List<Entry>): Long =
+        if (track.type == TrackType.HERO || track.type == TrackType.FILLER) 0L
+        // At least a second each, so an instant build (a trap) still counts.
+        else list.sumOf { e -> e.copies.count { it.level == 0 } * e.secs(0).coerceAtLeast(1) }
 
     /** When several heroes are upgrading, the Apprentice prefers these, in this order. */
     val APPRENTICE_HEROES = listOf(QUEEN, WARDEN)
@@ -386,10 +395,15 @@ object UpgradeRecommender {
             val criticalHero = behind.filter { it.type == TrackType.HERO && chain(it) > 0 && (chain(it) >= clock || it.heroId == home) }
                 .maxByOrNull { chain(it) }
             val offense = if (!config.offenseFirst) null else behind.firstOrNull { it.type == TrackType.OFFENSE }
+            // A group with a building not built yet (with the catch-up switch on), most in need first.
+            val newTrack = if (!config.catchUp) null else behind
+                .filter { t -> t.type != TrackType.HERO && candidates(byTrack.getValue(t), startAt).any { it.second.level == 0 } }
+                .sortedWith(byNeed).firstOrNull()
             var track: TrackId
             val filler: Boolean
             var priority: PickPriority? = null
             var ranked = emptyList<TrackId>()
+            var onlyNew = false
             if (labEntry != null) {
                 // 1. The Laboratory building whenever it can go up: it unlocks the next research levels.
                 track = labEntry.track
@@ -411,6 +425,13 @@ object UpgradeRecommender {
                 filler = false
                 priority = PickPriority.OFFENSE
                 ranked = listOf(offense) + behind.filter { it != offense }.sortedWith(byNeed)
+            } else if (newTrack != null) {
+                // 3b. A building not built yet: it is needed whatever its group's target, and its first levels are
+                //     cheap and quick. The tracks behind stand by for a bedtime switch.
+                track = newTrack
+                filler = false
+                onlyNew = true
+                ranked = listOf(newTrack) + behind.filter { it != newTrack }.sortedWith(byNeed)
             } else if (behind.isNotEmpty()) {
                 // 4. The track furthest behind; the others behind, in order, stand by for a bedtime switch.
                 ranked = behind.sortedWith(byNeed)
@@ -425,10 +446,10 @@ object UpgradeRecommender {
             fun carries(t: TrackId) = if (home != null) priority != PickPriority.LAB && t.type == TrackType.HERO && t.heroId == home else rides
             fun best(e: Entry) = e.copies.maxOf { it.level }
             /** The pick within a track's [list]. */
-            fun choose(list: List<Entry>, withApprentice: Boolean): Choice {
+            fun choose(list: List<Entry>, withApprentice: Boolean, onlyNew: Boolean = false): Choice {
                 // Copies far behind their siblings (a new X-Bow at 1 next to ones at 5) go first, however short:
                 // the time-weighted target would otherwise be reached without them.
-                val all = candidates(list, startAt)
+                val all = candidates(list, startAt).filter { !onlyNew || it.second.level == 0 }
                 val catchUp = if (!config.catchUp) emptyList() else all.filter { (e, c) -> c.level * 2 < best(e) }
                 val him = slot
                 fun ends(e: Entry, c: Copy) =
@@ -455,6 +476,7 @@ object UpgradeRecommender {
                     else -> byTrack.getValue(track)
                 },
                 withApprentice,
+                onlyNew,
             )
             var awakeInsteadOf: TrackId? = null
             if (config.awakeSwitch && !choice.awake && ranked.size > 1) {
@@ -480,9 +502,10 @@ object UpgradeRecommender {
             )
             val finishAt = choice.finishAt
             picks += UpgradePick(entry.id, copy.level, copy.level + 1, secs, startAt, finishAt, !choice.awake, reason, withApprentice)
-            // The picked copy counts as done for the next picks, like a running upgrade.
-            entry.copies[entry.copies.indexOf(copy)] = Copy(copy.level + 1, true)
-            if (track.type == TrackType.HERO) entry.copies.forEach { it.busy = true }
+            // The picked copy counts as done for the next picks, like a running upgrade. A hero takes one builder at a
+            // time: his next level can go on once this one ends, like a hero whose upgrade is running.
+            entry.copies[entry.copies.indexOf(copy)] =
+                if (entry.track.type == TrackType.HERO) Copy(copy.level + 1, false, until = finishAt) else Copy(copy.level + 1, true)
             pickedTracks += track to finishAt
             slot?.takeIf { withApprentice }?.let { s -> slot = s.copy(sessionAt = s.firstSession(maxOf(startAt, s.freeAt ?: startAt)), freeAt = finishAt) }
             // He stays with this builder's upgrade, so he comes back with the builder.
