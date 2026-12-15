@@ -11,6 +11,10 @@ import com.killersparrow1.clashtrackers.core.FinishLabel
 import com.killersparrow1.clashtrackers.core.GameIds
 import com.killersparrow1.clashtrackers.core.HelperLinks
 import com.killersparrow1.clashtrackers.core.Job
+import com.killersparrow1.clashtrackers.core.JobCategory
+import com.killersparrow1.clashtrackers.core.LabPick
+import com.killersparrow1.clashtrackers.core.LabPlan
+import com.killersparrow1.clashtrackers.core.LabPlanner
 import com.killersparrow1.clashtrackers.core.NameMap
 import com.killersparrow1.clashtrackers.core.PickPriority
 import com.killersparrow1.clashtrackers.core.Recommendation
@@ -23,6 +27,7 @@ import com.killersparrow1.clashtrackers.data.MaxDataStore
 import com.killersparrow1.clashtrackers.data.StateRepository
 import com.killersparrow1.clashtrackers.sync.ApprenticePlanStore
 import com.killersparrow1.clashtrackers.sync.GoldPassStore
+import com.killersparrow1.clashtrackers.sync.LabListStore
 import com.killersparrow1.clashtrackers.sync.PlanConfigStore
 import com.killersparrow1.clashtrackers.sync.SleepStore
 import java.time.Instant
@@ -33,14 +38,18 @@ import kotlin.math.roundToInt
 
 /**
  * The upgrade plan for one village, shared by the Next upgrades widget and the Upgrades tab so both always show the
- * same picks: the account's timers, Gold Pass, bedtime, the Apprentice plan and the Upgrades tab's settings.
+ * same picks: the account's timers, Gold Pass, bedtime, the Apprentice plan and the Upgrades tab's settings, plus the
+ * lab plan from the Upgrades tab's lab list.
  */
 object NextUpgradesPlan {
-    /** [heroBreaks]: heroes on a break in the Upgrades tab (shown as a reminder). */
-    data class Result(val rec: Recommendation?, val apprentice: ApprenticeStatus?, val heroBreaks: Set<Int> = emptySet())
+    /** [heroBreaks]: heroes on a break in the Upgrades tab (shown as a reminder). [lab]: the lab plan. */
+    data class Result(val rec: Recommendation?, val apprentice: ApprenticeStatus?, val heroBreaks: Set<Int> = emptySet(), val lab: LabPlan? = null)
 
-    /** The first [count] picks for [tag]. Also remembers which upgrade the Apprentice is meant for. */
-    suspend fun compute(context: Context, repo: StateRepository, tag: String, now: Long, count: Int = 3): Result {
+    /**
+     * The first [count] builder picks and [labCount] lab picks for [tag]. Also remembers which upgrade the Apprentice
+     * is meant for.
+     */
+    suspend fun compute(context: Context, repo: StateRepository, tag: String, now: Long, count: Int = 3, labCount: Int = 5): Result {
         val app = context.applicationContext
         val state = repo.getAccountState(tag)
         val export = state.export ?: return Result(null, null)
@@ -72,7 +81,19 @@ object NextUpgradesPlan {
             goldPass = goldPass, sleep = SleepStore.get(app), zone = ZoneId.systemDefault(), count = count, apprentice = slot, config = config,
         )
         ApprenticePlanStore.set(app, tag, ApprenticePlanner.remember(memory, rec?.picks?.firstOrNull { it.withApprentice }, export.builderJobs))
-        return Result(rec, status, config.heroBreaks)
+        // The lab: free after the research running now (with the Lab Assistant on it) and the Laboratory's own upgrade.
+        val labFree = LabPlanner.labFreeAt(export, now) { if (it.category == JobCategory.LAB) finishWith(state.links)(it) else jobFinish(it) }
+        val assistantSaving = engine.settings.labAssistantSavingSecOverride
+            ?: ((export.helper(GameIds.HELPER_LAB_ASSISTANT)?.level ?: 0) * 3600L)
+        val assistant = export.nextHelperActivation?.takeIf { assistantSaving > 0 }
+            ?.let { ApprenticeSlot(null, assistantSaving, it, engine.settings.helperPeriodSec) }
+        val lab = runCatching {
+            LabPlanner.compute(
+                data, export, LabListStore.get(app), now, labFree, goldPass, assistant, SleepStore.get(app), ZoneId.systemDefault(),
+                count = labCount, awakeSwitch = config.awakeSwitch,
+            )
+        }.getOrNull()
+        return Result(rec, status, config.heroBreaks, lab)
     }
 }
 
@@ -127,10 +148,40 @@ internal object NextUpgradesText {
     fun detail(ctx: Context, pick: UpgradePick, now: Long, zone: ZoneId, locale: Locale, use24h: Boolean): String {
         val u = units(ctx)
         val length = if (pick.withApprentice) "${u.format(pick.seconds)} · ${ctx.getString(R.string.next_pick_apprentice)}" else u.format(pick.seconds)
-        val ends = clock(pick.finishAt, now, zone, locale, use24h)
-        return if (pick.startAt > now + 60) ctx.getString(R.string.next_pick_starts, length, clock(pick.startAt, now, zone, locale, use24h), ends)
+        return timing(ctx, length, pick.startAt, pick.finishAt, now, zone, locale, use24h)
+    }
+
+    private fun timing(ctx: Context, length: String, startAt: Long, finishAt: Long, now: Long, zone: ZoneId, locale: Locale, use24h: Boolean): String {
+        val ends = clock(finishAt, now, zone, locale, use24h)
+        return if (startAt > now + 60) ctx.getString(R.string.next_pick_starts, length, clock(startAt, now, zone, locale, use24h), ends)
         else ctx.getString(R.string.next_pick_ends, length, ends)
     }
+
+    /** "Witch 4 → 5". */
+    fun labTitle(ctx: Context, names: NameMap, pick: LabPick): String =
+        ctx.getString(R.string.next_pick_title, names.name(pick.itemId), pick.fromLevel, pick.toLevel)
+
+    /** "4d · starts Thu 14:10 · ends Mon 9:00" (the bedtime "!" is added by the caller). */
+    fun labDetail(ctx: Context, pick: LabPick, now: Long, zone: ZoneId, locale: Locale, use24h: Boolean): String =
+        timing(ctx, units(ctx).format(pick.seconds), pick.startAt, pick.finishAt, now, zone, locale, use24h)
+
+    /**
+     * "Lab · list done ~Mon 2 Feb, 6 d after TH-ready" when the list runs past [thReadyAt] (the warning comes first), else
+     * why it was moved up (it ends while you're awake and the one above would not), else "Lab · list done ~Mon 2 Feb".
+     */
+    fun labReason(ctx: Context, pick: LabPick, plan: LabPlan, names: NameMap, zone: ZoneId, locale: Locale, thReadyAt: Long?): String {
+        val date = plan.doneAt?.let { labDate(it, zone, locale) } ?: "?"
+        LabPlanner.daysLate(plan.doneAt, thReadyAt)?.let { return ctx.getString(R.string.lab_reason_late, date, it) }
+        pick.awakeInsteadOf?.let { return ctx.getString(R.string.lab_reason_awake, names.name(it)) }
+        return ctx.getString(R.string.lab_reason_list, date)
+    }
+
+    /** The lab list runs past the TH-ready date by this many days (null when it does not). */
+    fun labDaysLate(plan: LabPlan?, rec: Recommendation?): Int? = LabPlanner.daysLate(plan?.doneAt, rec?.thReadyAt)
+
+    /** "Mon 2 Feb". */
+    fun labDate(at: Long, zone: ZoneId, locale: Locale): String =
+        DateTimeFormatter.ofPattern("EEE d MMM", locale).format(Instant.ofEpochSecond(at).atZone(zone))
 
     fun reason(ctx: Context, pick: UpgradePick, rec: Recommendation, names: NameMap): String {
         val r = pick.reason

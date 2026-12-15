@@ -19,9 +19,11 @@ import com.killersparrow1.clashtrackers.core.ApprenticeMode
 import com.killersparrow1.clashtrackers.core.ApprenticePlanner
 import com.killersparrow1.clashtrackers.core.ApprenticeSlot
 import com.killersparrow1.clashtrackers.core.ApprenticeStatus
+import com.killersparrow1.clashtrackers.core.GameIds
 import com.killersparrow1.clashtrackers.core.HelperLinks
 import com.killersparrow1.clashtrackers.core.Job
 import com.killersparrow1.clashtrackers.core.FinishLabel
+import com.killersparrow1.clashtrackers.core.LabPlan
 import com.killersparrow1.clashtrackers.core.Recommendation
 import com.killersparrow1.clashtrackers.core.TimerEngine
 import com.killersparrow1.clashtrackers.core.TrackId
@@ -47,8 +49,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * The "Next upgrades" widget: the next three builder upgrades from [UpgradeRecommender], with the reason for each,
- * the estimated TH-ready date and how far each track is. It follows the widget's account (or the selected one) and theme,
+ * The "Next upgrades" widget: the next builder upgrade from [UpgradeRecommender] and the next research from the lab
+ * list, with the reason for each, the estimated TH-ready date and how far each track is. Tapping it opens the
+ * Upgrades tab with the longer lists. It follows the widget's account (or the selected one) and theme,
  * and is redrawn by [WidgetUpdater.updateAll] on syncs and timer finishes.
  */
 class NextUpgradesReceiver : AppWidgetProvider() {
@@ -102,23 +105,26 @@ object NextUpgradesUpdater {
             val plan = if (tag != null && export != null) runCatching { NextUpgradesPlan.compute(app, repo, tag, now) }.getOrNull() else null
             val rec = plan?.rec
             val apprentice = plan?.apprentice
+            val lab = plan?.lab
             val theme = repo.getWidgetTheme(id)
             // Only send the widget when something it shows has changed (times to the minute).
             val signature = java.util.Objects.hash(
                 rec?.picks?.map { listOf(it.itemId, it.fromLevel, it.startAt / 60, it.finishAt / 60, it.finishesInBedtime, it.reason, it.withApprentice) },
+                lab?.picks?.firstOrNull()?.let { listOf(it.itemId, it.fromLevel, it.startAt / 60, it.finishAt / 60, it.finishesInBedtime, it.awakeInsteadOf) },
+                lab?.listEmpty, lab?.doneAt?.div(3600), lab?.let { NextUpgradesText.labDaysLate(it, rec) },
                 apprentice?.let { listOf(it.mode, it.job?.key, it.readyAt / 60) },
                 rec?.thReadyAt?.div(3600), rec?.tracks?.map { listOf((it.done * 100).roundToInt(), (it.target * 100).roundToInt()) },
                 theme, tag, name, java.util.Locale.getDefault(), now / 86_400, plan?.heroBreaks, WidgetFonts.layout(R.layout.widget_next),
             )
             if (!force && lastDrawn[id] == signature) continue
-            runCatching { manager.updateAppWidget(id, render(app, renderer, rec, apprentice, plan?.heroBreaks.orEmpty(), theme, name, now, zone)) }
+            runCatching { manager.updateAppWidget(id, render(app, renderer, rec, apprentice, lab, plan?.heroBreaks.orEmpty(), theme, name, now, zone)) }
                 .onSuccess { lastDrawn[id] = signature }
         }
         return ids.size
     }
 
     private fun render(
-        context: Context, renderer: WidgetRenderer, rec: Recommendation?, apprentice: ApprenticeStatus?, heroBreaks: Set<Int>,
+        context: Context, renderer: WidgetRenderer, rec: Recommendation?, apprentice: ApprenticeStatus?, lab: LabPlan?, heroBreaks: Set<Int>,
         theme: String, name: String?, now: Long, zone: ZoneId,
     ): RemoteViews {
         val ctx = LanguageManager.wrap(context)
@@ -161,37 +167,52 @@ object NextUpgradesUpdater {
             rv.setViewVisibility(R.id.breaks, View.VISIBLE)
             rv.setTextViewText(R.id.breaks, it)
         }
-        if (rec.picks.isEmpty()) {
-            rv.setViewVisibility(R.id.body, View.GONE)
-            rv.setViewVisibility(R.id.empty, View.VISIBLE)
-            rv.setTextViewText(R.id.empty, ctx.getString(R.string.next_nothing))
+        // Two rows: the next builder upgrade and the next research. The Upgrades tab (a tap away) has the longer lists.
+        rv.setViewVisibility(R.id.empty, View.GONE)
+        rv.setViewVisibility(R.id.body, View.VISIBLE)
+        val icons = WidgetIcons.get(context)
+        val iconPx = (28 * context.resources.displayMetrics.density).toInt() * 2
+        fun row(itemId: Int?, level: Int?, title: String, detailText: String, bedtime: Boolean, reason: String, warn: Boolean = false) {
+            val r = RemoteViews(context.packageName, WidgetFonts.layout(R.layout.widget_next_row))
+            r.setInt(R.id.row, "setBackgroundResource", t.rowSlot)
+            r.setTextViewText(R.id.title, title)
+            r.setTextColor(R.id.title, t.text)
+            WidgetTextImage.apply(context, r, R.id.title, R.id.title_img, listOf(WidgetTextImage.Part(title, 13f, t.text)), maxWidthDp = PICK_WIDTH_DP, shadow = false)
+            val detail = SpannableStringBuilder(detailText)
+            if (bedtime) {
+                // A red "!" when it ends in bedtime.
+                val at = detail.length
+                detail.append(" !")
+                detail.setSpan(ForegroundColorSpan(t.error), at, detail.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                detail.setSpan(StyleSpan(android.graphics.Typeface.BOLD), at, detail.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            r.setTextViewText(R.id.detail, detail)
+            r.setTextColor(R.id.detail, t.sub)
+            r.setTextViewText(R.id.reason, reason)
+            // Red when the lab list runs past the TH-ready date.
+            r.setTextColor(R.id.reason, if (warn) t.error else t.sub)
+            val bmp = itemId?.let { icons.bitmapForLevel(it, level, iconPx) }
+            if (bmp != null) r.setImageViewBitmap(R.id.icon, bmp) else r.setViewVisibility(R.id.icon, View.GONE)
+            rv.addView(R.id.body, r)
+        }
+        val pick = rec.picks.firstOrNull()
+        if (pick != null) {
+            row(pick.itemId, pick.toLevel, NextUpgradesText.title(ctx, names, pick), NextUpgradesText.detail(ctx, pick, now, zone, locale, use24h),
+                pick.finishesInBedtime, NextUpgradesText.reason(ctx, pick, rec, names))
         } else {
-            rv.setViewVisibility(R.id.empty, View.GONE)
-            rv.setViewVisibility(R.id.body, View.VISIBLE)
-            val icons = WidgetIcons.get(context)
-            val iconPx = (28 * context.resources.displayMetrics.density).toInt() * 2
-            for (pick in rec.picks) {
-                val r = RemoteViews(context.packageName, WidgetFonts.layout(R.layout.widget_next_row))
-                r.setInt(R.id.row, "setBackgroundResource", t.rowSlot)
-                val title = NextUpgradesText.title(ctx, names, pick)
-                r.setTextViewText(R.id.title, title)
-                r.setTextColor(R.id.title, t.text)
-                WidgetTextImage.apply(context, r, R.id.title, R.id.title_img, listOf(WidgetTextImage.Part(title, 13f, t.text)), maxWidthDp = PICK_WIDTH_DP, shadow = false)
-                val detail = SpannableStringBuilder(NextUpgradesText.detail(ctx, pick, now, zone, locale, use24h))
-                if (pick.finishesInBedtime) {
-                    // A red "!" when it ends in bedtime.
-                    val at = detail.length
-                    detail.append(" !")
-                    detail.setSpan(ForegroundColorSpan(t.error), at, detail.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    detail.setSpan(StyleSpan(android.graphics.Typeface.BOLD), at, detail.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-                r.setTextViewText(R.id.detail, detail)
-                r.setTextColor(R.id.detail, t.sub)
-                r.setTextViewText(R.id.reason, NextUpgradesText.reason(ctx, pick, rec, names))
-                r.setTextColor(R.id.reason, t.sub)
-                val bmp = icons.bitmapForLevel(pick.itemId, pick.toLevel, iconPx)
-                if (bmp != null) r.setImageViewBitmap(R.id.icon, bmp) else r.setViewVisibility(R.id.icon, View.GONE)
-                rv.addView(R.id.body, r)
+            row(null, null, ctx.getString(R.string.next_nothing), "", false, "")
+        }
+        if (lab != null) {
+            val research = lab.picks.firstOrNull()
+            when {
+                research != null -> row(
+                    research.itemId, research.toLevel, NextUpgradesText.labTitle(ctx, names, research),
+                    NextUpgradesText.labDetail(ctx, research, now, zone, locale, use24h), research.finishesInBedtime,
+                    NextUpgradesText.labReason(ctx, research, lab, names, zone, locale, rec.thReadyAt),
+                    warn = NextUpgradesText.labDaysLate(lab, rec) != null,
+                )
+                lab.listEmpty -> row(GameIds.LABORATORY, null, ctx.getString(R.string.lab_empty_title), ctx.getString(R.string.lab_empty_detail), false, "")
+                else -> row(GameIds.LABORATORY, null, ctx.getString(R.string.lab_done_title), ctx.getString(R.string.lab_done_detail), false, "")
             }
         }
 
