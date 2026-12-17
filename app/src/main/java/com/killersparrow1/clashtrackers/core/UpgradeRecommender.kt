@@ -469,15 +469,21 @@ object UpgradeRecommender {
                     if (withApprentice && him != null) him.finish(startAt, e.secs(c.level), joinAt = him.freeAt ?: startAt)
                     else startAt + e.secs(c.level)
                 fun awake(e: Entry, c: Copy) = sleep == null || !sleep.asleep(ends(e, c), zone)
+                // Within one building the lowest copy goes first (three Teslas at 8 before the one at 9): the same time
+                // buys more levels while the group is below its target, the cheaper ones first, and the copies stay even.
                 // 1. The longest catch-up that ends while you are awake (there are usually short ones that fit).
-                // 2. Otherwise the usual pick: the longest upgrade, or one at least half as long that ends while awake.
-                // 3. Nothing ends while awake: the longest ordinary upgrade (shown with "!"); the catch-ups wait for a slot that fits.
+                // 2. Otherwise the usual pick among the lowest copies: the longest upgrade, or one at least half as long
+                //    that ends while awake.
+                //    A higher copy of the same building never stands in for its lowest one.
+                // 3. Nothing ends while awake: the longest of the lowest copies (shown with "!"); the catch-ups wait for a slot that fits.
                 // Longer first; equal times go to the costlier one (Inferno before X-Bow before Air Defense at 78 h).
                 val byLength = compareBy<Pair<Entry, Copy>>({ (e, c) -> e.secs(c.level) }, { (e, c) -> e.item.steps[c.level].cost })
-                val normal = all.filter { it !in catchUp }.ifEmpty { all }
+                val ordinary = all.filter { it !in catchUp }.ifEmpty { all }
+                val normal = ordinary.filter { (e, c) -> ordinary.none { (e2, c2) -> e2 === e && c2.level < c.level } }
                 val longest = normal.maxOf { (e, c) -> e.secs(c.level) }
+                fun fits(e: Entry, c: Copy) = awake(e, c) && e.secs(c.level) >= longest * BEDTIME_SLACK
                 val (entry, copy) = catchUp.filter { (e, c) -> awake(e, c) }.maxWithOrNull(byLength)
-                    ?: normal.filter { (e, c) -> awake(e, c) && e.secs(c.level) >= longest * BEDTIME_SLACK }.maxWithOrNull(byLength)
+                    ?: normal.filter { (e, c) -> fits(e, c) }.maxWithOrNull(byLength)
                     ?: normal.maxWith(byLength)
                 return Choice(entry, copy, awake(entry, copy), catchUp.any { it.first === entry && it.second === copy }, ends(entry, copy))
             }

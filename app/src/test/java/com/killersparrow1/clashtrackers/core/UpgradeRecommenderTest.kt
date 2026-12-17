@@ -133,19 +133,22 @@ class UpgradeRecommenderTest {
     }
 
     @Test fun prefersAnUpgradeThatEndsWhileAwake() {
-        // Two Cannons at 1 and 2: the next steps take 16 h and 12 h. From 08:00 the long one ends at midnight.
+        // A Cannon and an Archer Tower at 1: their next steps take 16 h and 12 h. From 08:00 the long one ends at midnight.
         val d = MaxData.fromJson(
-            """{"maxTh":1,"items":{"$cannon":{"k":"b","c":"d","n":[0,2],"l":[[86400,1,0,1],[57600,1,0,1],[43200,1,0,1],[86400,1,0,1]]}}}""",
+            """{"maxTh":1,"items":{
+                "$cannon":{"k":"b","c":"d","n":[0,1],"l":[[86400,1,0,1],[57600,1,0,1],[86400,1,0,1]]},
+                "1000009":{"k":"b","c":"d","n":[0,1],"l":[[86400,1,0,1],[43200,1,0,1],[86400,1,0,1]]}
+            }}""",
         )
         val now = LocalDateTime.of(2026, 11, 14, 8, 0).toEpochSecond(utc)
-        val e = export(mapOf(cannon to listOf(1, 2)))
+        val e = export(mapOf(cannon to listOf(1), 1000009 to listOf(1)))
         val sleep = SleepWindow(23 * 60, 7 * 60)
         val awake = run(e, builders = 1, now = now, sleep = sleep, d = d).picks.first()
-        assertEquals(2, awake.fromLevel)
+        assertEquals(1000009, awake.itemId)
         assertFalse(awake.finishesInBedtime)
         // Without a bedtime the longest one goes first.
         val longest = run(e, builders = 1, now = now, d = d).picks.first()
-        assertEquals(1, longest.fromLevel)
+        assertEquals(cannon, longest.itemId)
     }
 
     @Test fun aBuilderFreedDuringBedtimeStartsAtWakeUp() {
@@ -196,6 +199,27 @@ class UpgradeRecommenderTest {
         // Once it is upgrading, the one at 3 is an ordinary pick.
         val next = picks.first { it.itemId == cannon && it.fromLevel == 3 }
         assertNull(next.reason.catchUpBest)
+    }
+
+    @Test fun theLowestCopyOfABuildingGoesFirstEvenWhenAHigherOneWouldEndWhileAwake() {
+        // Four Cannons at 4, 3, 3, 3 (none far enough behind for a catch-up). Level 3 -> 4 takes 16 h, 4 -> 5 takes 24 h.
+        val d = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "$cannon":{"k":"b","c":"d","n":[0,4],"l":[[3600,1,0,1],[3600,1,0,1],[3600,1,0,1],[57600,1,0,1],[86400,1,0,1]]}
+            }}""",
+        )
+        val owned = export(mapOf(cannon to listOf(4, 3, 3, 3)))
+        val now = LocalDateTime.of(2026, 11, 14, 8, 0).toEpochSecond(utc)
+        fun first(s: SleepWindow?) = run(owned, builders = 1, now = now, sleep = s, d = d).picks.first()
+        // A Cannon at 3, though the one at 4 takes longer.
+        val plain = first(null)
+        assertEquals(cannon, plain.itemId)
+        assertEquals(3, plain.fromLevel)
+        assertNull(plain.reason.catchUpBest)
+        // 3 -> 4 ends at midnight and 4 -> 5 would end at 08:00: still the one at 3, shown as ending in bedtime.
+        val night = first(SleepWindow(23 * 60, 7 * 60))
+        assertEquals(3, night.fromLevel)
+        assertTrue(night.finishesInBedtime)
     }
 
     @Test fun aBuildingNotBuiltYetIsNeededWhateverItsGroupsTarget() {
