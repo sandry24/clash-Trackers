@@ -229,6 +229,7 @@ object NextUpgradesUpdater {
             TrackType.KEY_DEFENSES to R.string.next_track_key_short,
             TrackType.DEFENSES to R.string.next_track_defenses_short,
             TrackType.STORAGES to R.string.next_track_storages,
+            TrackType.FILLER to R.string.next_track_filler_short,
         )
         for ((type, label) in short) {
             val s = rec.tracks.firstOrNull { it.id.type == type && it.total > 0 && it.leftToTarget > 0 } ?: continue

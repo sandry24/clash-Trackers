@@ -527,6 +527,7 @@
     <string name="next_track_defenses_short">Other def.</string>
     <string name="next_track_other">Other buildings</string>
     <string name="next_track_filler">Resource buildings</string>
+    <string name="next_track_filler_short">Resources</string>
     <string name="perm_title">Allow what the app needs</string>
     <string name="perm_intro">Some settings are off, so timers and alerts may be late or stop. Android only lets you switch these on yourself.</string>
     <string name="perm_fix">Open setting</string>
