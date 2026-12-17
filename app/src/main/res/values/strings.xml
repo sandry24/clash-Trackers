@@ -481,7 +481,7 @@
     <string name="upgrades_awake_switch">Finish while awake</string>
     <string name="upgrades_awake_switch_sub">When nothing in the chosen group ends while you\'re awake, take another group that\'s behind.</string>
     <string name="upgrades_catch_up">Catch up new buildings</string>
-    <string name="upgrades_catch_up_sub">A copy below half the level of its best one goes first. Low levels are quick and cheap.</string>
+    <string name="upgrades_catch_up_sub">A copy far behind its best one (below half, or 3 or more levels lower) goes first, and buildings not built yet are built right after offense. Low levels are quick and cheap.</string>
     <string name="upgrades_reset">Reset to defaults</string>
     <string name="next_reason_awake">Ends while you\'re awake (nothing in %1$s does)</string>
     <string name="next_reason_lab">Lab first: unlocks the next research levels</string>
