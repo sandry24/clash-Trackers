@@ -17,6 +17,8 @@ class UpgradeRecommenderTest {
     private val cannon = 1000008
     private val armyCamp = 1000000
     private val goldMine = 1000002
+    private val wizardTower = 1000011
+    private val bombTower = 1000032
 
     private fun levels(n: Int, secs: Long) = (1..n).joinToString(",", "[", "]") { "[$secs,100,0,1]" }
 
@@ -133,22 +135,23 @@ class UpgradeRecommenderTest {
     }
 
     @Test fun prefersAnUpgradeThatEndsWhileAwake() {
-        // A Cannon and an Archer Tower at 1: their next steps take 16 h and 12 h. From 08:00 the long one ends at midnight.
+        // A Wizard Tower and a Bomb Tower at 1 (the same value tier): their next steps take 16 h and 12 h.
+        // From 08:00 the long one ends at midnight.
         val d = MaxData.fromJson(
             """{"maxTh":1,"items":{
-                "$cannon":{"k":"b","c":"d","n":[0,1],"l":[[86400,1,0,1],[57600,1,0,1],[86400,1,0,1]]},
-                "1000009":{"k":"b","c":"d","n":[0,1],"l":[[86400,1,0,1],[43200,1,0,1],[86400,1,0,1]]}
+                "$wizardTower":{"k":"b","c":"d","n":[0,1],"l":[[86400,1,0,1],[57600,1,0,1],[86400,1,0,1]]},
+                "$bombTower":{"k":"b","c":"d","n":[0,1],"l":[[86400,1,0,1],[43200,1,0,1],[86400,1,0,1]]}
             }}""",
         )
         val now = LocalDateTime.of(2026, 11, 14, 8, 0).toEpochSecond(utc)
-        val e = export(mapOf(cannon to listOf(1), 1000009 to listOf(1)))
+        val e = export(mapOf(wizardTower to listOf(1), bombTower to listOf(1)))
         val sleep = SleepWindow(23 * 60, 7 * 60)
         val awake = run(e, builders = 1, now = now, sleep = sleep, d = d).picks.first()
-        assertEquals(1000009, awake.itemId)
+        assertEquals(bombTower, awake.itemId)
         assertFalse(awake.finishesInBedtime)
         // Without a bedtime the longest one goes first.
         val longest = run(e, builders = 1, now = now, d = d).picks.first()
-        assertEquals(cannon, longest.itemId)
+        assertEquals(wizardTower, longest.itemId)
     }
 
     @Test fun aBuilderFreedDuringBedtimeStartsAtWakeUp() {
@@ -220,6 +223,35 @@ class UpgradeRecommenderTest {
         val night = first(SleepWindow(23 * 60, 7 * 60))
         assertEquals(3, night.fromLevel)
         assertTrue(night.finishesInBedtime)
+    }
+
+    @Test fun otherDefensesGoByValueThenByLength() {
+        // A Cannon (lowest tier) with longer levels than a Wizard Tower (top tier): the Wizard Tower goes first.
+        val d = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "$cannon":{"k":"b","c":"d","n":null,"l":[[172800,1,0,1],[172800,1,0,1],[172800,1,0,1]]},
+                "$wizardTower":{"k":"b","c":"d","n":null,"l":[[86400,1,0,1],[86400,1,0,1],[86400,1,0,1]]}
+            }}""",
+        )
+        assertEquals(wizardTower, run(export(mapOf(cannon to listOf(1), wizardTower to listOf(1))), builders = 1, d = d).picks.first().itemId)
+        // Once the Wizard Tower is maxed, the Cannon.
+        assertEquals(cannon, run(export(mapOf(cannon to listOf(1), wizardTower to listOf(3))), builders = 1, d = d).picks.first().itemId)
+    }
+
+    @Test fun aCopyThreeLevelsBehindItsBestIsCaughtUp() {
+        // Levels 1-4 take 1 h, 5-8 a day each. A Cannon at 4 next to one at 7 is not below half of 7, but 3 levels behind.
+        val d = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "$cannon":{"k":"b","c":"d","n":[0,2],"l":[[3600,1,0,1],[3600,1,0,1],[3600,1,0,1],[3600,1,0,1],[86400,1,0,1],[86400,1,0,1],[86400,1,0,1],[86400,1,0,1]]}
+            }}""",
+        )
+        val behind = run(export(mapOf(cannon to listOf(7, 4))), builders = 1, d = d).picks.first()
+        assertEquals(4, behind.fromLevel)
+        assertEquals(7, behind.reason.catchUpBest)
+        // Two levels behind is close enough: an ordinary pick (still the lowest copy first).
+        val close = run(export(mapOf(cannon to listOf(7, 5))), builders = 1, d = d).picks.first()
+        assertEquals(5, close.fromLevel)
+        assertNull(close.reason.catchUpBest)
     }
 
     @Test fun aBuildingNotBuiltYetIsNeededWhateverItsGroupsTarget() {

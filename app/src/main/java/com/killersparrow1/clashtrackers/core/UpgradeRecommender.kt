@@ -174,6 +174,25 @@ object UpgradeRecommender {
     )
     /** A candidate within this share of the longest one may be chosen instead of it when it ends outside bedtime. */
     private const val BEDTIME_SLACK = 0.5
+    /** A copy this many levels below its best sibling (or below half of it) is caught up first. */
+    private const val CATCH_UP_GAP = 3
+    /**
+     * Value of each building in Other defenses: the higher tier is upgraded first, and the group's time goes to the
+     * defenses that matter most against air and in war. Anything not listed (Archer Tower, Giant Bomb, Spring and
+     * Skeleton Traps, Bomb, newer traps) is the middle tier.
+     */
+    private val DEFENSE_VALUE = mapOf(
+        1000011 to 3, // Wizard Tower
+        1000032 to 3, // Bomb Tower
+        1000019 to 3, // Hidden Tesla
+        1000028 to 3, // Air Sweeper
+        12000005 to 3, // Air Bomb
+        12000006 to 3, // Seeking Air Mine
+        12000016 to 3, // Tornado Trap
+        1000008 to 1, // Cannon
+        1000013 to 1, // Mortar
+    )
+    private fun value(e: Entry) = if (e.track.type == TrackType.DEFENSES) DEFENSE_VALUE[e.id] ?: 2 else 0
 
     /** [running]: this copy is being upgraded now (its [level] already counts that upgrade). */
     /** [until]: not free before then (a hero still on its running upgrade). */
@@ -463,12 +482,13 @@ object UpgradeRecommender {
                 // Copies far behind their siblings (a new X-Bow at 1 next to ones at 5) go first, however short:
                 // the time-weighted target would otherwise be reached without them.
                 val all = candidates(list, startAt).filter { !onlyNew || it.second.level == 0 }
-                val catchUp = if (!config.catchUp) emptyList() else all.filter { (e, c) -> c.level * 2 < best(e) }
+                val catchUp = if (!config.catchUp) emptyList() else all.filter { (e, c) -> c.level * 2 < best(e) || c.level + CATCH_UP_GAP <= best(e) }
                 val him = slot
                 fun ends(e: Entry, c: Copy) =
                     if (withApprentice && him != null) him.finish(startAt, e.secs(c.level), joinAt = him.freeAt ?: startAt)
                     else startAt + e.secs(c.level)
                 fun awake(e: Entry, c: Copy) = sleep == null || !sleep.asleep(ends(e, c), zone)
+                // Catch-ups: a copy below half of its best sibling, or CATCH_UP_GAP levels below it.
                 // Within one building the lowest copy goes first (three Teslas at 8 before the one at 9): the same time
                 // buys more levels while the group is below its target, the cheaper ones first, and the copies stay even.
                 // 1. The longest catch-up that ends while you are awake (there are usually short ones that fit).
@@ -479,7 +499,10 @@ object UpgradeRecommender {
                 // Longer first; equal times go to the costlier one (Inferno before X-Bow before Air Defense at 78 h).
                 val byLength = compareBy<Pair<Entry, Copy>>({ (e, c) -> e.secs(c.level) }, { (e, c) -> e.item.steps[c.level].cost })
                 val ordinary = all.filter { it !in catchUp }.ifEmpty { all }
-                val normal = ordinary.filter { (e, c) -> ordinary.none { (e2, c2) -> e2 === e && c2.level < c.level } }
+                val lowest = ordinary.filter { (e, c) -> ordinary.none { (e2, c2) -> e2 === e && c2.level < c.level } }
+                // In Other defenses only the most valuable tier with work left (Wizard Towers before Cannons).
+                val tier = lowest.maxOf { value(it.first) }
+                val normal = lowest.filter { value(it.first) == tier }
                 val longest = normal.maxOf { (e, c) -> e.secs(c.level) }
                 fun fits(e: Entry, c: Copy) = awake(e, c) && e.secs(c.level) >= longest * BEDTIME_SLACK
                 val (entry, copy) = catchUp.filter { (e, c) -> awake(e, c) }.maxWithOrNull(byLength)
