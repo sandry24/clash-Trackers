@@ -177,9 +177,13 @@ object UpgradeRecommender {
     /** A copy this many levels below its best sibling (or below half of it) is caught up first. */
     private const val CATCH_UP_GAP = 3
     /**
-     * Value of each building in Other defenses: the higher tier is upgraded first, and the group's time goes to the
-     * defenses that matter most against air and in war. Anything not listed (Archer Tower, Giant Bomb, Spring and
-     * Skeleton Traps, Bomb, newer traps) is the middle tier.
+     * Value tier of each building in Other defenses: 3 for the defenses that matter most against air and in war, 2 for
+     * the Archer Tower, and anything not listed (Cannon, Mortar, the ground traps, newer traps) is 1. Each tier has its
+     * own share of its upgrade time to reach ([TIER_WEIGHTS] times the group's target); among the buildings below
+     * theirs, the higher tier goes first, the longest upgrade first, and in the bottom tier the building furthest below
+     * its share. The top two tiers at their shares make up only some 86% of the group's target, so the group always
+     * needs work from the bottom tier too: the time goes mostly to the valuable defenses, yet none is left behind for
+     * good (each new Town Hall lowers a lagging building's share, so it comes back below its own).
      */
     private val DEFENSE_VALUE = mapOf(
         1000011 to 3, // Wizard Tower
@@ -189,10 +193,22 @@ object UpgradeRecommender {
         12000005 to 3, // Air Bomb
         12000006 to 3, // Seeking Air Mine
         12000016 to 3, // Tornado Trap
-        1000008 to 1, // Cannon
-        1000013 to 1, // Mortar
+        1000009 to 2, // Archer Tower
     )
-    private fun value(e: Entry) = if (e.track.type == TrackType.DEFENSES) DEFENSE_VALUE[e.id] ?: 2 else 0
+    /**
+     * Per tier, times the group's target (65%, 45% and 30% at the default 50%), so the slider moves every tier. Together
+     * about the group's target: from TH12 to TH16 the top tier is some 55% of the group's time, the Archer Towers 11 to
+     * 16%, the rest about 30%.
+     */
+    private val TIER_WEIGHTS = mapOf(3 to 1.3, 2 to 0.9, 1 to 0.6)
+    /** Bottom-tier buildings this close to the one furthest below its share count as level with it. */
+    private const val BOTTOM_BAND = 0.1
+    private fun value(e: Entry) = if (e.track.type == TrackType.DEFENSES) DEFENSE_VALUE[e.id] ?: 1 else 0
+    private fun tierTarget(e: Entry, group: Double) = (TIER_WEIGHTS.getValue(value(e)) * group).coerceAtMost(1.0)
+    private fun doneShare(e: Entry) = if (e.total <= 0) 1.0 else (e.total - e.left()).toDouble() / e.total
+    /** How far a building of Other defenses is below its tier's share (negative when past it); 0 for any other. */
+    private fun belowBy(e: Entry, group: Double) =
+        if (e.track.type != TrackType.DEFENSES) 0.0 else tierTarget(e, group) - doneShare(e)
 
     /** [running]: this copy is being upgraded now (its [level] already counts that upgrade). */
     /** [until]: not free before then (a hero still on its running upgrade). */
@@ -500,9 +516,17 @@ object UpgradeRecommender {
                 val byLength = compareBy<Pair<Entry, Copy>>({ (e, c) -> e.secs(c.level) }, { (e, c) -> e.item.steps[c.level].cost })
                 val ordinary = all.filter { it !in catchUp }.ifEmpty { all }
                 val lowest = ordinary.filter { (e, c) -> ordinary.none { (e2, c2) -> e2 === e && c2.level < c.level } }
-                // In Other defenses only the most valuable tier with work left (Wizard Towers before Cannons).
-                val tier = lowest.maxOf { value(it.first) }
-                val normal = lowest.filter { value(it.first) == tier }
+                // In Other defenses the buildings below their tier's share, the most valuable tier first (Wizard Towers
+                // before Cannons); when all are at theirs, by tier alone. In the bottom tier the building furthest below
+                // its share goes first, or the long Cannon and Mortar levels would take all its time and the cheap
+                // traps never move; the top tiers keep longest first, which keeps long upgrades off the end.
+                val group = config.target(TrackId(TrackType.DEFENSES))
+                val pool = lowest.filter { (e, _) -> e.track.type != TrackType.DEFENSES || e.total <= 0 || belowBy(e, group) > 0 }
+                    .ifEmpty { lowest }
+                val tier = pool.maxOf { value(it.first) }
+                val inTier = pool.filter { value(it.first) == tier }
+                val furthest = inTier.maxOf { belowBy(it.first, group) }
+                val normal = if (tier != 1) inTier else inTier.filter { belowBy(it.first, group) >= furthest - BOTTOM_BAND }
                 val longest = normal.maxOf { (e, c) -> e.secs(c.level) }
                 fun fits(e: Entry, c: Copy) = awake(e, c) && e.secs(c.level) >= longest * BEDTIME_SLACK
                 val (entry, copy) = catchUp.filter { (e, c) -> awake(e, c) }.maxWithOrNull(byLength)

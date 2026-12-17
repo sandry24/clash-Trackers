@@ -226,7 +226,8 @@ class UpgradeRecommenderTest {
     }
 
     @Test fun otherDefensesGoByValueThenByLength() {
-        // A Cannon (lowest tier) with longer levels than a Wizard Tower (top tier): the Wizard Tower goes first.
+        // A Cannon (lowest tier, 30% share) with longer levels than a Wizard Tower (top tier, 65%), both below their
+        // shares: the Wizard Tower goes first.
         val d = MaxData.fromJson(
             """{"maxTh":1,"items":{
                 "$cannon":{"k":"b","c":"d","n":null,"l":[[172800,1,0,1],[172800,1,0,1],[172800,1,0,1]]},
@@ -236,6 +237,35 @@ class UpgradeRecommenderTest {
         assertEquals(wizardTower, run(export(mapOf(cannon to listOf(1), wizardTower to listOf(1))), builders = 1, d = d).picks.first().itemId)
         // Once the Wizard Tower is maxed, the Cannon.
         assertEquals(cannon, run(export(mapOf(cannon to listOf(1), wizardTower to listOf(3))), builders = 1, d = d).picks.first().itemId)
+        // The Wizard Tower at 2 of 3 is past its tier's 65%, the Cannon at 1 of 4 below its 30%: the Cannon goes, so a
+        // low tier is never left behind for good (a new Town Hall's levels lower its share again).
+        val four = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "$cannon":{"k":"b","c":"d","n":null,"l":[[172800,1,0,1],[172800,1,0,1],[172800,1,0,1],[172800,1,0,1]]},
+                "$wizardTower":{"k":"b","c":"d","n":null,"l":[[86400,1,0,1],[86400,1,0,1],[86400,1,0,1]]}
+            }}""",
+        )
+        assertEquals(cannon, run(export(mapOf(cannon to listOf(1), wizardTower to listOf(2))), builders = 1, d = four).picks.first().itemId)
+        // With the Cannon at 2 of 4 (50%, past its 30%), the Wizard Tower again.
+        assertEquals(wizardTower, run(export(mapOf(cannon to listOf(2), wizardTower to listOf(2))), builders = 1, d = four).picks.first().itemId)
+        // The tier shares follow the group's slider: at 80% the Wizard Tower aims for 100%, so at 2 of 3 it goes first.
+        val high = PlanConfig(targets = UpgradeRecommender.TARGETS + (TrackType.DEFENSES to 0.8))
+        assertEquals(wizardTower, run(export(mapOf(cannon to listOf(1), wizardTower to listOf(2))), builders = 1, d = four, config = high).picks.first().itemId)
+    }
+
+    @Test fun inTheBottomTierTheBuildingFurthestBelowItsShareGoesFirst() {
+        // Cannon and Spring Trap are both bottom tier (30%). The Cannon at 1 of 4 (25%) has the longer level, but the
+        // Spring Trap at 1 of 10 (10%) is further below its share, so it goes first: cheap traps don't wait forever.
+        val spring = 12000001
+        val d = MaxData.fromJson(
+            """{"maxTh":1,"items":{
+                "$cannon":{"k":"b","c":"d","n":null,"l":[[172800,1,0,1],[172800,1,0,1],[172800,1,0,1],[172800,1,0,1]]},
+                "$spring":{"k":"b","c":"p","n":null,"l":${levels(10, 3600)}}
+            }}""",
+        )
+        assertEquals(spring, run(export(mapOf(cannon to listOf(1), spring to listOf(1))), builders = 1, d = d).picks.first().itemId)
+        // With the Spring Trap at 3 of 10 (30%, at its share), the Cannon.
+        assertEquals(cannon, run(export(mapOf(cannon to listOf(1), spring to listOf(3))), builders = 1, d = d).picks.first().itemId)
     }
 
     @Test fun aCopyThreeLevelsBehindItsBestIsCaughtUp() {
