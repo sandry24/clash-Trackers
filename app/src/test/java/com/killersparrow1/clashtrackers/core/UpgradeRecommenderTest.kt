@@ -128,6 +128,18 @@ class UpgradeRecommenderTest {
         assertTrue(rec.picks.take(2).none { it.itemId == goldMine })
     }
 
+    @Test fun resourceBuildingsHaveTheirOwnTarget() {
+        val owned = mapOf(queen to listOf(10), king to listOf(8), cannon to listOf(5, 4), armyCamp to listOf(5), goldMine to listOf(1))
+        // A third of the Gold Mine's time is done: at the default 30% it is on schedule.
+        assertTrue(run(export(owned)).ready)
+        // Raised to 90%, it is a group behind like any other: not ready, and its pick is real work, not filler.
+        val high = run(export(owned), config = PlanConfig(targets = UpgradeRecommender.TARGETS + (TrackType.FILLER to 0.9)))
+        assertFalse(high.ready)
+        val mine = high.picks.first { it.itemId == goldMine }
+        assertFalse(mine.reason.filler)
+        assertEquals(0.9, high.tracks.single { it.id.type == TrackType.FILLER }.target, 1e-9)
+    }
+
     @Test fun timesUseTheGoldPassBuilderBoost() {
         val rec = run(export(baseLevels), gold = GoldPassReduction(builderPercent = 20, researchPercent = 15))
         assertEquals(Math.round(day * 0.8), rec.picks[0].seconds)

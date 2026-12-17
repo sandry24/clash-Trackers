@@ -192,8 +192,8 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
         item(key = "targets") {
             SectionCard(stringResource(R.string.upgrades_targets_title)) {
                 Text(stringResource(R.string.upgrades_targets_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                // Heroes first, then the groups; resource buildings only fill idle builders, so they have no target.
-                val shown = rec.tracks.filter { it.total > 0 && it.id.type != TrackType.FILLER }
+                // Heroes first, then the groups, resource buildings included.
+                val shown = rec.tracks.filter { it.total > 0 }
                 for (status in shown) {
                     TrackRow(NextUpgradesText.trackLabel(context, status.id, names), status) { pct ->
                         val v = pct / 100.0

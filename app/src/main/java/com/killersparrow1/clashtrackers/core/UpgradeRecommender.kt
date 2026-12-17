@@ -12,7 +12,12 @@ enum class TrackType {
     KEY_DEFENSES,
     /** The other defenses and traps. */
     DEFENSES,
-    OTHER, FILLER,
+    OTHER,
+    /**
+     * Resource buildings (Gold Mines, Elixir Collectors, Dark Elixir Drills): a low target, so they keep up a little at
+     * every Town Hall, and the last place extra builder time goes once every group is at its target.
+     */
+    FILLER,
 }
 
 /** One track: a single hero (each hero is its own chain, one builder at a time) or a whole group. */
@@ -28,7 +33,7 @@ data class TrackStatus(
     val target: Double,
     val done: Double,
     val leftToTarget: Long,
-    /** Builders this track should have busy to finish on time; 0 for the filler track. */
+    /** Builders this track should have busy to finish on time. */
     val idealBuilders: Double,
     /** All upgrade seconds of the track at this Town Hall, for combining tracks. */
     val total: Long = 0,
@@ -91,7 +96,6 @@ data class PlanConfig(
 ) {
     fun target(track: TrackId): Double =
         if (track.type == TrackType.HERO) heroTargets[track.heroId] ?: defaultHeroTarget
-        else if (track.type == TrackType.FILLER) 0.0
         else targets[track.type] ?: 0.75
 
     companion object {
@@ -170,7 +174,8 @@ object UpgradeRecommender {
         TrackType.KEY_DEFENSES to 1.0,
         TrackType.DEFENSES to 0.5,
         TrackType.OTHER to 0.75,
-        TrackType.FILLER to 0.0,
+        // Low: collectors bring in little next to raids, but this keeps them from being frozen for good.
+        TrackType.FILLER to 0.3,
     )
     /** A candidate within this share of the longest one may be chosen instead of it when it ends outside bedtime. */
     private const val BEDTIME_SLACK = 0.5
@@ -291,7 +296,7 @@ object UpgradeRecommender {
 
     /** Builder seconds to build every copy not built yet (level 0) in a group; heroes are unlocked, not built. */
     private fun unbuilt(track: TrackId, list: List<Entry>): Long =
-        if (track.type == TrackType.HERO || track.type == TrackType.FILLER) 0L
+        if (track.type == TrackType.HERO) 0L
         // At least a second each, so an instant build (a trap) still counts.
         else list.sumOf { e -> e.copies.count { it.level == 0 } * e.secs(0).coerceAtLeast(1) }
 
@@ -322,9 +327,9 @@ object UpgradeRecommender {
         val runningLeft = export.regularBuilderJobs.mapNotNull { j -> itemTrack[j.dataId]?.let { it to (jobFinish(j) - now).coerceAtLeast(0) } }
             .groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
         val waits = byTrack.mapValues { (track, list) ->
-            if (track.type == TrackType.FILLER || leftToTarget(track, list, config, withRunning = true) <= 0) 0L else runningLeft[track] ?: 0L
+            if (leftToTarget(track, list, config, withRunning = true) <= 0) 0L else runningLeft[track] ?: 0L
         }
-        val work = left0.filterKeys { it.type != TrackType.FILLER }.values.sum() + waits.values.sum()
+        val work = left0.values.sum() + waits.values.sum()
         return Pace(byTrack, left0, waits, Math.round(work / (workers + rate)))
     }
 
@@ -396,7 +401,7 @@ object UpgradeRecommender {
         val heroMax = left0.keys.filter { it.type == TrackType.HERO }.maxOfOrNull { chain(it) } ?: 0L
         val clock = maxOf(pace.loadClock, heroMax)
         fun ideal(track: TrackId, left: Long): Double =
-            if (track.type == TrackType.FILLER || clock <= 0) 0.0 else left.toDouble() / clock
+            if (clock <= 0) 0.0 else left.toDouble() / clock
 
         val statuses = byTrack.map { (k, v) ->
             val total = v.sumOf { it.total }
@@ -431,7 +436,7 @@ object UpgradeRecommender {
                 pickedTracks.filter { it.second > startAt }.map { it.first }
             val options = byTrack.keys.filter { t -> candidates(byTrack.getValue(t), startAt).isNotEmpty() }
             if (options.isEmpty()) break
-            val behind = options.filter { leftToTarget(it, byTrack.getValue(it), config) > 0 && it.type != TrackType.FILLER }
+            val behind = options.filter { leftToTarget(it, byTrack.getValue(it), config) > 0 }
             val labEntry = if (!config.labFirst) null else entries.firstOrNull { it.id == LABORATORY && candidates(listOf(it), startAt).isNotEmpty() }
             val hallEntry = if (!config.labFirst) null else entries.firstOrNull { it.id == HERO_HALL && candidates(listOf(it), startAt).isNotEmpty() }
             // Tracks behind, most in need of a builder first.
