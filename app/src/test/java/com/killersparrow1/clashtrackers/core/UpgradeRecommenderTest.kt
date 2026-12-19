@@ -140,6 +140,23 @@ class UpgradeRecommenderTest {
         assertEquals(0.9, high.tracks.single { it.id.type == TrackType.FILLER }.target, 1e-9)
     }
 
+    @Test fun eachPickCarriesThePriceOfItsLevel() {
+        val file = java.io.File("src/main/assets/max_data.json")
+        org.junit.Assume.assumeTrue(file.isFile)
+        val real = MaxData.fromJson(file.readText())
+        val owned = mapOf(1000011 to listOf(5), 28000001 to listOf(20), 28000002 to listOf(10))
+        val e = VillageExport("#T", 0, 12, 2, helpers = emptyList(), jobs = emptyList(), ownedLevels = owned)
+        val rec = run(e, builders = 3, d = real)
+        assertTrue(rec.picks.isNotEmpty())
+        for (p in rec.picks) {
+            val step = real.items.getValue(p.itemId).steps[p.fromLevel]
+            assertEquals(step.cost, p.cost)
+            assertEquals(step.resource, p.resource)
+        }
+        // Every pick has a price: building a new one costs something too.
+        assertTrue(rec.picks.all { it.cost > 0 })
+    }
+
     @Test fun timesUseTheGoldPassBuilderBoost() {
         val rec = run(export(baseLevels), gold = GoldPassReduction(builderPercent = 20, researchPercent = 15))
         assertEquals(Math.round(day * 0.8), rec.picks[0].seconds)

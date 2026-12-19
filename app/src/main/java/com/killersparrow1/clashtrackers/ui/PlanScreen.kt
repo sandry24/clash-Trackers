@@ -328,8 +328,9 @@ private fun CandidateRow(name: String, item: PlanCandidate, doneText: String, da
     }
 }
 
+/** The picture for a resource: 1 Elixir, 2 Dark Elixir, anything else Gold. */
 @DrawableRes
-private fun resourceIcon(resource: Int): Int = when (resource) {
+internal fun resourceIcon(resource: Int): Int = when (resource) {
     1 -> R.drawable.road_elixir
     2 -> R.drawable.road_dark_elixir
     else -> R.drawable.road_gold

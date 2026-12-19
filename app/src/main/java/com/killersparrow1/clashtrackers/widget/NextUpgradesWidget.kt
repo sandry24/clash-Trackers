@@ -38,6 +38,8 @@ import com.killersparrow1.clashtrackers.locale.LanguageManager
 import com.killersparrow1.clashtrackers.sync.ApprenticePlanStore
 import com.killersparrow1.clashtrackers.sync.GoldPassStore
 import com.killersparrow1.clashtrackers.sync.SleepStore
+import com.killersparrow1.clashtrackers.ui.compact
+import com.killersparrow1.clashtrackers.ui.resourceIcon
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -77,6 +79,9 @@ class NextUpgradesReceiver : AppWidgetProvider() {
 /** Widest the drawn header title and pick titles may get, in dp (a 4-column widget is about 300 dp inside). */
 private const val TITLE_WIDTH_DP = 280f
 private const val PICK_WIDTH_DP = 240f
+
+/** Room the price takes right of a title: the resource icon and "12.5M". */
+private const val COST_WIDTH_DP = 48f
 
 object NextUpgradesUpdater {
     private val lastDrawn = java.util.concurrent.ConcurrentHashMap<Int, Int>()
@@ -172,12 +177,24 @@ object NextUpgradesUpdater {
         rv.setViewVisibility(R.id.body, View.VISIBLE)
         val icons = WidgetIcons.get(context)
         val iconPx = (28 * context.resources.displayMetrics.density).toInt() * 2
-        fun row(itemId: Int?, level: Int?, title: String, detailText: String, bedtime: Boolean, reason: String, warn: Boolean = false) {
+        fun row(
+            itemId: Int?, level: Int?, title: String, detailText: String, bedtime: Boolean, reason: String, warn: Boolean = false,
+            cost: Long = 0, resource: Int = 0,
+        ) {
             val r = RemoteViews(context.packageName, WidgetFonts.layout(R.layout.widget_next_row))
             r.setInt(R.id.row, "setBackgroundResource", t.rowSlot)
             r.setTextViewText(R.id.title, title)
             r.setTextColor(R.id.title, t.text)
-            WidgetTextImage.apply(context, r, R.id.title, R.id.title_img, listOf(WidgetTextImage.Part(title, 13f, t.text)), maxWidthDp = PICK_WIDTH_DP, shadow = false)
+            // The price sits right of the title ("4.2M" and its resource), so the title gives up that much room.
+            if (cost > 0) {
+                r.setImageViewResource(R.id.cost_icon, resourceIcon(resource))
+                r.setViewVisibility(R.id.cost_icon, View.VISIBLE)
+                r.setTextViewText(R.id.cost, compact(cost))
+                r.setTextColor(R.id.cost, t.sub)
+                r.setViewVisibility(R.id.cost, View.VISIBLE)
+            }
+            val titleWidth = if (cost > 0) PICK_WIDTH_DP - COST_WIDTH_DP else PICK_WIDTH_DP
+            WidgetTextImage.apply(context, r, R.id.title, R.id.title_img, listOf(WidgetTextImage.Part(title, 13f, t.text)), maxWidthDp = titleWidth, shadow = false)
             val detail = SpannableStringBuilder(detailText)
             if (bedtime) {
                 // A red "!" when it ends in bedtime.
@@ -198,7 +215,7 @@ object NextUpgradesUpdater {
         val pick = rec.picks.firstOrNull()
         if (pick != null) {
             row(pick.itemId, pick.toLevel, NextUpgradesText.title(ctx, names, pick), NextUpgradesText.detail(ctx, pick, now, zone, locale, use24h),
-                pick.finishesInBedtime, NextUpgradesText.reason(ctx, pick, rec, names))
+                pick.finishesInBedtime, NextUpgradesText.reason(ctx, pick, rec, names), cost = pick.cost, resource = pick.resource)
         } else {
             row(null, null, ctx.getString(R.string.next_nothing), "", false, "")
         }
@@ -210,6 +227,7 @@ object NextUpgradesUpdater {
                     NextUpgradesText.labDetail(ctx, research, now, zone, locale, use24h), research.finishesInBedtime,
                     NextUpgradesText.labReason(ctx, research, lab, names, zone, locale, rec.thReadyAt),
                     warn = NextUpgradesText.labDaysLate(lab, rec) != null,
+                    cost = research.cost, resource = research.resource,
                 )
                 lab.listEmpty -> row(GameIds.LABORATORY, null, ctx.getString(R.string.lab_empty_title), ctx.getString(R.string.lab_empty_detail), false, "")
                 else -> row(GameIds.LABORATORY, null, ctx.getString(R.string.lab_done_title), ctx.getString(R.string.lab_done_detail), false, "")

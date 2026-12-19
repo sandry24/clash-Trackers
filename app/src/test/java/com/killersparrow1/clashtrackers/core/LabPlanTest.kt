@@ -48,6 +48,23 @@ class LabPlanTest {
         assertFalse(plan.listEmpty)
     }
 
+    @Test fun eachResearchCarriesThePriceOfItsLevel() {
+        val file = java.io.File("src/main/assets/max_data.json")
+        org.junit.Assume.assumeTrue(file.isFile)
+        val real = MaxData.fromJson(file.readText())
+        val lightning = 26000000
+        val e = VillageExport("#T", 0, 12, 2, helpers = emptyList(), jobs = emptyList(), ownedLevels = mapOf(lightning to listOf(5), witch to listOf(2)))
+        val plan = LabPlanner.compute(real, e, listOf(lightning, witch), now = 0, count = 10)
+        assertTrue(plan.picks.isNotEmpty())
+        for (p in plan.picks) {
+            val step = real.items.getValue(p.itemId).steps[p.fromLevel]
+            assertEquals(step.cost, p.cost)
+            assertEquals(step.resource, p.resource)
+        }
+        assertEquals(1, plan.picks.first { it.itemId == lightning }.resource)
+        assertEquals(2, plan.picks.first { it.itemId == witch }.resource)
+    }
+
     @Test fun itemsNotInTheListAreSkippedAndMaxedOnesDropOut() {
         val plan = LabPlanner.compute(data, export(village), listOf(rage, giant), now = 0, count = 10)
         // Rage is already at its max (3): only the Giant is researched.

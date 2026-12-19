@@ -32,10 +32,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.killersparrow1.clashtrackers.R
 import com.killersparrow1.clashtrackers.core.LabPlanner
@@ -118,7 +120,7 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
                 rec.picks.forEachIndexed { i, pick ->
                     if (i > 0) HorizontalDivider()
                     PlanRow(pick.itemId, pick.toLevel, NextUpgradesText.title(context, names, pick), NextUpgradesText.detail(context, pick, now, zone, locale, use24h),
-                        pick.finishesInBedtime, NextUpgradesText.reason(context, pick, rec, names))
+                        pick.finishesInBedtime, NextUpgradesText.reason(context, pick, rec, names), pick.cost, pick.resource)
                 }
                 NextUpgradesText.apprenticeLine(context, plan?.apprentice, rec, names, now, zone, locale, use24h)?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
@@ -149,7 +151,7 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
                         if (i > 0) HorizontalDivider()
                         PlanRow(pick.itemId, pick.toLevel, NextUpgradesText.labTitle(context, names, pick),
                             NextUpgradesText.labDetail(context, pick, now, zone, locale, use24h), pick.finishesInBedtime,
-                            NextUpgradesText.labReason(context, pick, lab, names, zone, locale, rec.thReadyAt))
+                            NextUpgradesText.labReason(context, pick, lab, names, zone, locale, rec.thReadyAt), pick.cost, pick.resource)
                     }
                 }
                 if (labList.isNotEmpty()) {
@@ -227,9 +229,12 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
     }
 }
 
-/** One suggested upgrade or research: picture, "X-Bow 1 → 2", length and times (a red "!" when it ends in bedtime), and why. */
+/**
+ * One suggested upgrade or research: picture, "X-Bow 1 → 2" with its price on the right, length and times (a red "!"
+ * when it ends in bedtime), and why. The title is cut before the price, so the row never wraps.
+ */
 @Composable
-private fun PlanRow(itemId: Int, toLevel: Int, title: String, detail: String, bedtime: Boolean, reason: String) {
+private fun PlanRow(itemId: Int, toLevel: Int, title: String, detail: String, bedtime: Boolean, reason: String, cost: Long, resource: Int) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val bitmap = remember(itemId, toLevel) {
@@ -239,7 +244,16 @@ private fun PlanRow(itemId: Int, toLevel: Int, title: String, detail: String, be
         if (bitmap != null) Image(bitmap, contentDescription = null, modifier = Modifier.iconTile(40.dp)) else Spacer(Modifier.size(40.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                if (cost > 0) {
+                    Image(painterResource(resourceIcon(resource)), contentDescription = null, modifier = Modifier.padding(start = 8.dp).size(14.dp))
+                    Text(compact(cost), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 3.dp))
+                }
+            }
             Row {
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
                 if (bedtime) {

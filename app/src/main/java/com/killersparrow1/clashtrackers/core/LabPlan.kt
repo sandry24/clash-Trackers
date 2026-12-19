@@ -20,6 +20,9 @@ data class LabPick(
     val finishesInBedtime: Boolean,
     val position: Int,
     val awakeInsteadOf: Int? = null,
+    /** The game's price for this level, in [resource]: 1 Elixir, 2 Dark Elixir. */
+    val cost: Long = 0,
+    val resource: Int = 1,
 )
 
 /**
@@ -139,7 +142,10 @@ object LabPlanner {
             lastSkipped = skipped
             val (id, item, lv) = chosen.value
             val (secs, end) = ends(item, lv[0], startAt)
-            if (picks.size < count) picks += LabPick(id, lv[0], lv[0] + 1, secs, startAt, end, !awake(end), chosen.index, skipped)
+            if (picks.size < count) {
+                val step = item.steps[lv[0]]
+                picks += LabPick(id, lv[0], lv[0] + 1, secs, startAt, end, !awake(end), chosen.index, skipped, step.cost, step.resource)
+            }
             lv[0]++
             t = end
             doneAt = end
