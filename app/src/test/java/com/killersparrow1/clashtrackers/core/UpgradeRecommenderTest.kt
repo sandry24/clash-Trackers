@@ -155,6 +155,10 @@ class UpgradeRecommenderTest {
         }
         // Every pick has a price: building a new one costs something too.
         assertTrue(rec.picks.all { it.cost > 0 })
+        // The Gold Pass builder boost takes its share off the price as well as the time.
+        val boosted = run(e, builders = 3, d = real, gold = GoldPassReduction(builderPercent = 20))
+        val first = boosted.picks.first()
+        assertEquals(Math.round(real.items.getValue(first.itemId).steps[first.fromLevel].cost * 0.8), first.cost)
     }
 
     @Test fun timesUseTheGoldPassBuilderBoost() {

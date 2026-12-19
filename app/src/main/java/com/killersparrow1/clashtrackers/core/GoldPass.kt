@@ -19,7 +19,7 @@ data class GoldPassReduction(val builderPercent: Int = 0, val researchPercent: I
         JobCategory.PET -> 0
     }
 
-    /** [base] seconds with the reduction taken off: 10 days at 20% is 8 days. */
+    /** [base] (seconds or a price) with the reduction taken off: 10 days at 20% is 8 days. The boost cuts both. */
     fun reduce(base: Long, category: JobCategory): Long {
         val p = percentFor(category).coerceIn(0, MAX_PERCENT)
         return Math.round(base * (100 - p) / 100.0)

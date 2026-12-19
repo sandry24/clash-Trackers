@@ -20,7 +20,7 @@ data class LabPick(
     val finishesInBedtime: Boolean,
     val position: Int,
     val awakeInsteadOf: Int? = null,
-    /** The game's price for this level, in [resource]: 1 Elixir, 2 Dark Elixir. */
+    /** The price for this level with the Gold Pass research boost, in [resource]: 1 Elixir, 2 Dark Elixir. */
     val cost: Long = 0,
     val resource: Int = 1,
 )
@@ -144,7 +144,8 @@ object LabPlanner {
             val (secs, end) = ends(item, lv[0], startAt)
             if (picks.size < count) {
                 val step = item.steps[lv[0]]
-                picks += LabPick(id, lv[0], lv[0] + 1, secs, startAt, end, !awake(end), chosen.index, skipped, step.cost, step.resource)
+                val cost = goldPass.reduce(step.cost, JobCategory.LAB)
+                picks += LabPick(id, lv[0], lv[0] + 1, secs, startAt, end, !awake(end), chosen.index, skipped, cost, step.resource)
             }
             lv[0]++
             t = end

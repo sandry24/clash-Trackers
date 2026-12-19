@@ -63,6 +63,9 @@ class LabPlanTest {
         }
         assertEquals(1, plan.picks.first { it.itemId == lightning }.resource)
         assertEquals(2, plan.picks.first { it.itemId == witch }.resource)
+        // The Gold Pass research boost takes its share off the price as well as the time.
+        val boosted = LabPlanner.compute(real, e, listOf(lightning), now = 0, count = 1, goldPass = GoldPassReduction(researchPercent = 15))
+        assertEquals(Math.round(real.items.getValue(lightning).steps[5].cost * 0.85), boosted.picks.single().cost)
     }
 
     @Test fun itemsNotInTheListAreSkippedAndMaxedOnesDropOut() {

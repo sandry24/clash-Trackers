@@ -116,7 +116,7 @@ data class UpgradePick(
     val reason: PickReason,
     /** The Builder's Apprentice goes on this one for its whole run ([finishAt] includes his sessions). */
     val withApprentice: Boolean = false,
-    /** The game's price for this level, in [resource]: 0 Gold, 1 Elixir, 2 Dark Elixir. */
+    /** The price for this level with the Gold Pass builder boost, in [resource]: 0 Gold, 1 Elixir, 2 Dark Elixir. */
     val cost: Long = 0,
     val resource: Int = 0,
 )
@@ -576,7 +576,10 @@ object UpgradeRecommender {
             )
             val finishAt = choice.finishAt
             val step = entry.item.steps[copy.level]
-            picks += UpgradePick(entry.id, copy.level, copy.level + 1, secs, startAt, finishAt, !choice.awake, reason, withApprentice, step.cost, step.resource)
+            picks += UpgradePick(
+                entry.id, copy.level, copy.level + 1, secs, startAt, finishAt, !choice.awake, reason, withApprentice,
+                entry.gold.reduce(step.cost, JobCategory.BUILDER), step.resource,
+            )
             // The picked copy counts as done for the next picks, like a running upgrade. A hero takes one builder at a
             // time: his next level can go on once this one ends, like a hero whose upgrade is running.
             entry.copies[entry.copies.indexOf(copy)] =
