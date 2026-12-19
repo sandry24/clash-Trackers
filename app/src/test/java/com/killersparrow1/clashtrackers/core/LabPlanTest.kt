@@ -68,6 +68,13 @@ class LabPlanTest {
         assertEquals(Math.round(real.items.getValue(lightning).steps[5].cost * 0.85), boosted.picks.single().cost)
     }
 
+    @Test fun theNext24HoursAddUpEveryResearchStartingByThen() {
+        // Golem research takes 10 h (100 Elixir each): at 0, 10 h and 20 h, so three in the next day, even with one shown.
+        val plan = LabPlanner.compute(data, export(village), listOf(golem), now = 0, count = 1)
+        assertEquals(1, plan.picks.size)
+        assertEquals(mapOf(1 to 300L), plan.soonCost)
+    }
+
     @Test fun itemsNotInTheListAreSkippedAndMaxedOnesDropOut() {
         val plan = LabPlanner.compute(data, export(village), listOf(rage, giant), now = 0, count = 10)
         // Rage is already at its max (3): only the Giant is researched.

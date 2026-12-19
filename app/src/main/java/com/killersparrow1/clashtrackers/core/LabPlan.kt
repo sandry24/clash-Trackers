@@ -32,7 +32,14 @@ data class LabPick(
  * @param doneAt when everything in the list is at its max for this Town Hall; null when the list is empty.
  * @param freeAt when the lab can start the next research (after the running one, or after the Laboratory's own upgrade).
  */
-data class LabPlan(val picks: List<LabPick>, val listEmpty: Boolean, val doneAt: Long?, val freeAt: Long)
+data class LabPlan(
+    val picks: List<LabPick>,
+    val listEmpty: Boolean,
+    val doneAt: Long?,
+    val freeAt: Long,
+    /** What the research starting in the next [UpgradeRecommender.SOON] costs, by resource (1 Elixir, 2 Dark Elixir). */
+    val soonCost: Map<Int, Long> = emptyMap(),
+)
 
 /**
  * Plans the Laboratory from an ordered list the player picks: each troop or spell is researched to its max for the
@@ -116,6 +123,7 @@ object LabPlanner {
             Triple(id, item, intArrayOf(lvl, if (th == null) lvl else maxLevel(item, th)))
         }
         val picks = mutableListOf<LabPick>()
+        val soonCost = mutableMapOf<Int, Long>()
         var t = maxOf(freeAt, now)
         var doneAt: Long? = if (list.isEmpty()) null else t
         fun ends(item: MaxItem, level: Int, startAt: Long): Pair<Long, Long> {
@@ -127,7 +135,7 @@ object LabPlanner {
         var lastSkipped: Int? = null
         repeat(MAX_STEPS) {
             val left = entries.withIndex().filter { (_, e) -> e.third[0] < e.third[1] }
-            if (left.isEmpty()) return LabPlan(picks, list.isEmpty(), doneAt, maxOf(freeAt, now))
+            if (left.isEmpty()) return LabPlan(picks, list.isEmpty(), doneAt, maxOf(freeAt, now), soonCost)
             // A lab already free starts now, even in bedtime (you are looking at it); one that frees later waits for wake-up.
             val startAt = if (t <= now) now else sleep?.nextAwake(t, zone) ?: t
             val top = left.first()
@@ -142,15 +150,14 @@ object LabPlanner {
             lastSkipped = skipped
             val (id, item, lv) = chosen.value
             val (secs, end) = ends(item, lv[0], startAt)
-            if (picks.size < count) {
-                val step = item.steps[lv[0]]
-                val cost = goldPass.price(step.cost, JobCategory.LAB)
-                picks += LabPick(id, lv[0], lv[0] + 1, secs, startAt, end, !awake(end), chosen.index, skipped, cost, step.resource)
-            }
+            val step = item.steps[lv[0]]
+            val cost = goldPass.price(step.cost, JobCategory.LAB)
+            if (picks.size < count) picks += LabPick(id, lv[0], lv[0] + 1, secs, startAt, end, !awake(end), chosen.index, skipped, cost, step.resource)
+            if (startAt < now + UpgradeRecommender.SOON) soonCost.merge(step.resource, cost, Long::plus)
             lv[0]++
             t = end
             doneAt = end
         }
-        return LabPlan(picks, list.isEmpty(), null, maxOf(freeAt, now))
+        return LabPlan(picks, list.isEmpty(), null, maxOf(freeAt, now), soonCost)
     }
 }

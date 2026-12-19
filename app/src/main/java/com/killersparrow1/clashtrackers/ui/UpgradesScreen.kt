@@ -113,6 +113,7 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
         item(key = "next") {
             SectionCard(stringResource(R.string.upgrades_next_title)) {
                 Text(NextUpgradesText.ready(context, rec, now, zone, locale), style = MaterialTheme.typography.titleMedium)
+                SoonLoot(NextUpgradesText.soonCost(rec, plan?.lab))
                 NextUpgradesText.breaks(context, config.heroBreaks, names)?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
                 }
@@ -151,7 +152,7 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
                         if (i > 0) HorizontalDivider()
                         PlanRow(pick.itemId, pick.toLevel, NextUpgradesText.labTitle(context, names, pick),
                             NextUpgradesText.labDetail(context, pick, now, zone, locale, use24h), pick.finishesInBedtime,
-                            NextUpgradesText.labReason(context, pick, lab, names, zone, locale, rec.thReadyAt), pick.cost, pick.resource)
+                            NextUpgradesText.labReason(context, pick, lab, names, zone, locale), pick.cost, pick.resource)
                     }
                 }
                 if (labList.isNotEmpty()) {
@@ -225,6 +226,19 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
                     scope.launch { runCatching { NextUpgradesUpdater.updateAll(context, force = true) } }
                 }) { Text(stringResource(R.string.upgrades_reset)) }
             }
+        }
+    }
+}
+
+/** "Loot for the next 24 h" with each resource needed: what the builder upgrades and research starting by then cost. */
+@Composable
+private fun SoonLoot(soon: List<Pair<Int, Long>>) {
+    if (soon.isEmpty()) return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.next_soon_title), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        soon.forEach { (resource, cost) ->
+            Image(painterResource(resourceIcon(resource)), contentDescription = null, modifier = Modifier.padding(start = 10.dp).size(14.dp))
+            Text(compact(cost), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 3.dp))
         }
     }
 }

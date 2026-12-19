@@ -169,11 +169,22 @@ internal object NextUpgradesText {
      * "Lab · list done ~Mon 2 Feb, 6 d after TH-ready" when the list runs past [thReadyAt] (the warning comes first), else
      * why it was moved up (it ends while you're awake and the one above would not), else "Lab · list done ~Mon 2 Feb".
      */
-    fun labReason(ctx: Context, pick: LabPick, plan: LabPlan, names: NameMap, zone: ZoneId, locale: Locale, thReadyAt: Long?): String {
+    fun labReason(ctx: Context, pick: LabPick, plan: LabPlan, names: NameMap, zone: ZoneId, locale: Locale): String {
+        // A list running past TH-ready is a red line in the Upgrades tab, not here (the widget stays calm).
         val date = plan.doneAt?.let { labDate(it, zone, locale) } ?: "?"
-        LabPlanner.daysLate(plan.doneAt, thReadyAt)?.let { return ctx.getString(R.string.lab_reason_late, date, it) }
         pick.awakeInsteadOf?.let { return ctx.getString(R.string.lab_reason_awake, names.name(it)) }
         return ctx.getString(R.string.lab_reason_list, date)
+    }
+
+    /**
+     * The loot to have ready for the next 24 hours: builder upgrades and research that start in that time, by resource
+     * (Gold, Elixir, Dark Elixir), leaving out resources that are not needed.
+     */
+    fun soonCost(rec: Recommendation?, lab: LabPlan?): List<Pair<Int, Long>> {
+        val total = mutableMapOf<Int, Long>()
+        rec?.soonCost?.forEach { (r, c) -> total.merge(r, c, Long::plus) }
+        lab?.soonCost?.forEach { (r, c) -> total.merge(r, c, Long::plus) }
+        return total.filterValues { it > 0 }.toSortedMap().toList()
     }
 
     /** The lab list runs past the TH-ready date by this many days (null when it does not). */

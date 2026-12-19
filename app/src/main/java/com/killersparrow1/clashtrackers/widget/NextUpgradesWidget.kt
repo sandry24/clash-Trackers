@@ -80,6 +80,12 @@ class NextUpgradesReceiver : AppWidgetProvider() {
 private const val TITLE_WIDTH_DP = 280f
 private const val PICK_WIDTH_DP = 240f
 
+/** The widget's width (dp) from which the TH-ready line also shows the next 24 hours' loot. */
+private const val SOON_MIN_WIDTH_DP = 300
+
+/** The icon and amount views for the next 24 hours' loot, in order. */
+private val SOON_SLOTS = listOf(R.id.soon_icon_0 to R.id.soon_0, R.id.soon_icon_1 to R.id.soon_1, R.id.soon_icon_2 to R.id.soon_2)
+
 /** Room the price takes right of a title: the resource icon and "12.5M". */
 private const val COST_WIDTH_DP = 48f
 
@@ -102,6 +108,8 @@ object NextUpgradesUpdater {
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis() / 1000
         for (id in ids) {
+            // The next 24 hours' loot shares the TH-ready line, so only a wide widget shows it (a narrow one keeps the date whole).
+            val wide = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) >= SOON_MIN_WIDTH_DP
             val tag = repo.getWidgetAccount(id) ?: fallback
             val name = accounts.firstOrNull { it.tag == tag }?.displayName
             val state = tag?.let { repo.getAccountState(it) }
@@ -116,13 +124,13 @@ object NextUpgradesUpdater {
             val signature = java.util.Objects.hash(
                 rec?.picks?.map { listOf(it.itemId, it.fromLevel, it.startAt / 60, it.finishAt / 60, it.finishesInBedtime, it.reason, it.withApprentice) },
                 lab?.picks?.firstOrNull()?.let { listOf(it.itemId, it.fromLevel, it.startAt / 60, it.finishAt / 60, it.finishesInBedtime, it.awakeInsteadOf) },
-                lab?.listEmpty, lab?.doneAt?.div(3600), lab?.let { NextUpgradesText.labDaysLate(it, rec) },
+                lab?.listEmpty, lab?.doneAt?.div(3600), wide, NextUpgradesText.soonCost(rec, lab).map { it.first to it.second / 100_000 },
                 apprentice?.let { listOf(it.mode, it.job?.key, it.readyAt / 60) },
                 rec?.thReadyAt?.div(3600), rec?.tracks?.map { listOf((it.done * 100).roundToInt(), (it.target * 100).roundToInt()) },
                 theme, tag, name, java.util.Locale.getDefault(), now / 86_400, plan?.heroBreaks, WidgetFonts.layout(R.layout.widget_next),
             )
             if (!force && lastDrawn[id] == signature) continue
-            runCatching { manager.updateAppWidget(id, render(app, renderer, rec, apprentice, lab, plan?.heroBreaks.orEmpty(), theme, name, now, zone)) }
+            runCatching { manager.updateAppWidget(id, render(app, renderer, rec, apprentice, lab, plan?.heroBreaks.orEmpty(), theme, name, now, zone, wide)) }
                 .onSuccess { lastDrawn[id] = signature }
         }
         return ids.size
@@ -130,7 +138,7 @@ object NextUpgradesUpdater {
 
     private fun render(
         context: Context, renderer: WidgetRenderer, rec: Recommendation?, apprentice: ApprenticeStatus?, lab: LabPlan?, heroBreaks: Set<Int>,
-        theme: String, name: String?, now: Long, zone: ZoneId,
+        theme: String, name: String?, now: Long, zone: ZoneId, wide: Boolean,
     ): RemoteViews {
         val ctx = LanguageManager.wrap(context)
         val t = renderer.palette(theme)
@@ -152,7 +160,7 @@ object NextUpgradesUpdater {
 
         if (rec == null) {
             rv.setViewVisibility(R.id.body, View.GONE)
-            rv.setViewVisibility(R.id.ready, View.GONE)
+            rv.setViewVisibility(R.id.ready_row, View.GONE)
             rv.setViewVisibility(R.id.footer, View.GONE)
             rv.setViewVisibility(R.id.empty, View.VISIBLE)
             rv.setTextViewText(R.id.empty, ctx.getString(R.string.road_widget_empty))
@@ -163,8 +171,22 @@ object NextUpgradesUpdater {
         val locale = ctx.resources.configuration.locales[0]
         val use24h = android.text.format.DateFormat.is24HourFormat(context)
 
-        rv.setViewVisibility(R.id.ready, View.VISIBLE)
+        rv.setViewVisibility(R.id.ready_row, View.VISIBLE)
         rv.setTextViewText(R.id.ready, NextUpgradesText.ready(ctx, rec, now, zone, locale))
+        val soon = if (wide) NextUpgradesText.soonCost(rec, lab) else emptyList()
+        if (soon.isNotEmpty()) {
+            rv.setViewVisibility(R.id.soon_label, View.VISIBLE)
+            rv.setTextViewText(R.id.soon_label, ctx.getString(R.string.next_soon_short))
+            rv.setTextColor(R.id.soon_label, t.sub)
+            soon.take(SOON_SLOTS.size).forEachIndexed { i, (resource, cost) ->
+                val (icon, text) = SOON_SLOTS[i]
+                rv.setImageViewResource(icon, resourceIcon(resource))
+                rv.setViewVisibility(icon, View.VISIBLE)
+                rv.setTextViewText(text, compact(cost))
+                rv.setTextColor(text, t.sub)
+                rv.setViewVisibility(text, View.VISIBLE)
+            }
+        }
 
         val names = Names.get(context)
         // A reminder while a hero is on a break, so it is not forgotten.
@@ -178,7 +200,7 @@ object NextUpgradesUpdater {
         val icons = WidgetIcons.get(context)
         val iconPx = (28 * context.resources.displayMetrics.density).toInt() * 2
         fun row(
-            itemId: Int?, level: Int?, title: String, detailText: String, bedtime: Boolean, reason: String, warn: Boolean = false,
+            itemId: Int?, level: Int?, title: String, detailText: String, bedtime: Boolean, reason: String,
             cost: Long = 0, resource: Int = 0,
         ) {
             val r = RemoteViews(context.packageName, WidgetFonts.layout(R.layout.widget_next_row))
@@ -206,8 +228,7 @@ object NextUpgradesUpdater {
             r.setTextViewText(R.id.detail, detail)
             r.setTextColor(R.id.detail, t.sub)
             r.setTextViewText(R.id.reason, reason)
-            // Red when the lab list runs past the TH-ready date.
-            r.setTextColor(R.id.reason, if (warn) t.error else t.sub)
+            r.setTextColor(R.id.reason, t.sub)
             val bmp = itemId?.let { icons.bitmapForLevel(it, level, iconPx) }
             if (bmp != null) r.setImageViewBitmap(R.id.icon, bmp) else r.setViewVisibility(R.id.icon, View.GONE)
             rv.addView(R.id.body, r)
@@ -225,8 +246,7 @@ object NextUpgradesUpdater {
                 research != null -> row(
                     research.itemId, research.toLevel, NextUpgradesText.labTitle(ctx, names, research),
                     NextUpgradesText.labDetail(ctx, research, now, zone, locale, use24h), research.finishesInBedtime,
-                    NextUpgradesText.labReason(ctx, research, lab, names, zone, locale, rec.thReadyAt),
-                    warn = NextUpgradesText.labDaysLate(lab, rec) != null,
+                    NextUpgradesText.labReason(ctx, research, lab, names, zone, locale),
                     cost = research.cost, resource = research.resource,
                 )
                 lab.listEmpty -> row(GameIds.LABORATORY, null, ctx.getString(R.string.lab_empty_title), ctx.getString(R.string.lab_empty_detail), false, "")

@@ -130,6 +130,8 @@ data class Recommendation(
     val ready: Boolean,
     val tracks: List<TrackStatus>,
     val builders: Int,
+    /** What the builder upgrades starting in the next [UpgradeRecommender.SOON] cost, by resource (0 Gold, 1 Elixir, 2 Dark Elixir). */
+    val soonCost: Map<Int, Long> = emptyMap(),
 )
 
 /**
@@ -304,6 +306,12 @@ object UpgradeRecommender {
         else list.sumOf { e -> e.copies.count { it.level == 0 } * e.secs(0).coerceAtLeast(1) }
 
     /** When several heroes are upgrading, the Apprentice prefers these, in this order. */
+    /** The window for [Recommendation.soonCost] and [LabPlan.soonCost]: the loot to have ready for the next day. */
+    const val SOON = 24 * 3600L
+
+    /** At most this many picks are planned (only [count] are kept; the rest only count for [SOON]). */
+    private const val MAX_PICKS = 200
+
     val APPRENTICE_HEROES = listOf(QUEEN, WARDEN)
 
     /** The work left per track and how long the builders need for it. */
@@ -424,16 +432,21 @@ object UpgradeRecommender {
         }
 
         val picks = mutableListOf<UpgradePick>()
+        // Picks past [count] are only added up for [soonCost]: they never change the first ones.
+        val soonCost = mutableMapOf<Int, Long>()
+        val soonEnd = now + SOON
         // Where the Apprentice stands; after an upgrade with him his next session follows from that one.
         var slot = apprentice
         val pickedTracks = mutableListOf<Pair<TrackId, Long>>()
-        for (i in 0 until count) {
+        for (i in 0 until MAX_PICKS) {
             if (free.isEmpty()) break
             // A builder that frees up while you sleep gets its next upgrade when you wake up.
-            val (freeAt, rides) = free.removeAt(0)
+            val (freeAt, rides) = free.first()
             // A builder already free when you look starts now, even in your bedtime: you are awake to start it, and the
             // pick still prefers one that ends while you are awake (one that runs through the night).
             val startAt = if (freeAt <= now) now else sleep?.nextAwake(freeAt, zone) ?: freeAt
+            if (picks.size >= count && startAt >= soonEnd) break
+            free.removeAt(0)
             // Builders still busy on each track when this pick starts.
             val active = running.filter { it.second > startAt }.mapNotNull { itemTrack[it.first.dataId] } +
                 pickedTracks.filter { it.second > startAt }.map { it.first }
@@ -576,10 +589,12 @@ object UpgradeRecommender {
             )
             val finishAt = choice.finishAt
             val step = entry.item.steps[copy.level]
-            picks += UpgradePick(
+            val pick = UpgradePick(
                 entry.id, copy.level, copy.level + 1, secs, startAt, finishAt, !choice.awake, reason, withApprentice,
                 entry.gold.price(step.cost, JobCategory.BUILDER), step.resource,
             )
+            if (picks.size < count) picks += pick
+            if (startAt < soonEnd) soonCost.merge(pick.resource, pick.cost, Long::plus)
             // The picked copy counts as done for the next picks, like a running upgrade. A hero takes one builder at a
             // time: his next level can go on once this one ends, like a hero whose upgrade is running.
             entry.copies[entry.copies.indexOf(copy)] =
@@ -590,7 +605,7 @@ object UpgradeRecommender {
             free += finishAt to (withApprentice && home == null)
             free.sortBy { it.first }
         }
-        return Recommendation(th, picks, now + clock, clock <= 0, statuses, workers)
+        return Recommendation(th, picks, now + clock, clock <= 0, statuses, workers, soonCost)
     }
 
     /** Next level of every copy free at [at] below the cap, one per distinct level of an item. */

@@ -490,7 +490,6 @@
     <string name="next_reason_filler">All tracks on schedule, keeps a builder busy</string>
     <string name="next_nothing">Nothing left to upgrade at this Town Hall</string>
     <string name="lab_reason_list">Lab · list done ~%1$s</string>
-    <string name="lab_reason_late">Lab · list done ~%1$s, %2$d d after TH-ready</string>
     <string name="lab_reason_awake">Lab · ends while you\'re awake (%1$s would not)</string>
     <string name="lab_empty_title">Lab: pick your troops</string>
     <string name="lab_empty_detail">Add the troops and spells you use in the Upgrades tab</string>
@@ -502,8 +501,8 @@
     <string name="upgrades_lab_empty">Add the troops and spells you use below, in the order you want them researched.</string>
     <string name="upgrades_lab_list">Your list</string>
     <plurals name="upgrades_lab_late">
-        <item quantity="one">Your lab list finishes %1$d day after you\'re TH-ready. Shorten the list, or wait for it before the Town Hall.</item>
-        <item quantity="other">Your lab list finishes %1$d days after you\'re TH-ready. Shorten the list, or wait for it before the Town Hall.</item>
+        <item quantity="one">Lab list done %1$d day after TH-ready</item>
+        <item quantity="other">Lab list done %1$d days after TH-ready</item>
     </plurals>
     <string name="upgrades_lab_add">Add troops and spells (%1$d)</string>
     <string name="upgrades_lab_hide">Hide</string>
@@ -528,6 +527,8 @@
     <string name="next_track_other">Other buildings</string>
     <string name="next_track_filler">Resource buildings</string>
     <string name="next_track_filler_short">Resources</string>
+    <string name="next_soon_short">24h</string>
+    <string name="next_soon_title">Loot for the next 24 h</string>
     <string name="perm_title">Allow what the app needs</string>
     <string name="perm_intro">Some settings are off, so timers and alerts may be late or stop. Android only lets you switch these on yourself.</string>
     <string name="perm_fix">Open setting</string>

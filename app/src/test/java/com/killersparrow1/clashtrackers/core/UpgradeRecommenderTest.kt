@@ -43,8 +43,8 @@ class UpgradeRecommenderTest {
 
     private fun run(
         e: VillageExport, builders: Int = 2, now: Long = 0, gold: GoldPassReduction = GoldPassReduction.NONE,
-        sleep: SleepWindow? = null, d: MaxData = data, config: PlanConfig = PlanConfig.DEFAULT,
-    ) = UpgradeRecommender.compute(d, e, builders, now, { e.timestamp + it.remainingAtT0 }, gold, sleep, utc, config = config)!!
+        sleep: SleepWindow? = null, d: MaxData = data, config: PlanConfig = PlanConfig.DEFAULT, count: Int = 3,
+    ) = UpgradeRecommender.compute(d, e, builders, now, { e.timestamp + it.remainingAtT0 }, gold, sleep, utc, count = count, config = config)!!
 
     /** The defaults, with heroes waiting their turn (to test the rest of the order without the Queen jumping it). */
     private val heroesWait = PlanConfig(mainHeroesFirst = false)
@@ -159,6 +159,18 @@ class UpgradeRecommenderTest {
         val boosted = run(e, builders = 3, d = real, gold = GoldPassReduction(builderPercent = 20))
         val first = boosted.picks.first()
         assertEquals(Math.round(real.items.getValue(first.itemId).steps[first.fromLevel].cost * 0.8), first.cost)
+    }
+
+    @Test fun theNext24HoursAddUpEveryPickStartingByThenNotJustTheShownOnes() {
+        // Two free builders take a 1-day upgrade each now (100 Gold each); their next picks start a day later, outside.
+        val one = run(export(baseLevels), builders = 2, config = heroesWait, count = 1)
+        assertEquals(1, one.picks.size)
+        assertEquals(mapOf(0 to 200L), one.soonCost)
+        // Showing more picks changes neither the first one nor the total.
+        val three = run(export(baseLevels), builders = 2, config = heroesWait, count = 3)
+        assertEquals(one.picks.first(), three.picks.first())
+        assertEquals(one.soonCost, three.soonCost)
+        assertEquals(one.thReadyAt, three.thReadyAt)
     }
 
     @Test fun timesUseTheGoldPassBuilderBoost() {
