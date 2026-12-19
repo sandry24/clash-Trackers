@@ -104,7 +104,7 @@ class LabPlanTest {
     @Test fun goldPassAndTheLabAssistantShortenResearch() {
         val gold = GoldPassReduction(researchPercent = 20)
         val plan = LabPlanner.compute(data, export(village), listOf(witch), now = 0, goldPass = gold, count = 1)
-        assertEquals(day * 8 / 10, plan.picks.single().seconds)
+        assertEquals(19 * hour + 10 * 60, plan.picks.single().seconds) // 1 day at -20%: 19 h 12 m, down to 19 h 10 m
         // A level 4 assistant every 23 hours, first at 1 h: one session (4 h saved) before the 1-day research ends.
         val assistant = ApprenticeSlot(null, 4 * hour, hour, 23 * hour)
         val helped = LabPlanner.compute(data, export(village), listOf(witch), now = 0, assistant = assistant, count = 1).picks.single()

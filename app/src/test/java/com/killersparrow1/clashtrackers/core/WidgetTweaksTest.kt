@@ -77,8 +77,9 @@ class WidgetTweaksTest {
         val base = Bedtime.plan(planData, export, PlanSlot.BUILDER, at(21), sleep, utc)!!.items.single()
         val gold = Bedtime.plan(planData, export, PlanSlot.BUILDER, at(21), sleep, utc, goldPass = GoldPassReduction(builderPercent = 20))!!.items.single()
         assertEquals(50_000L, base.seconds)
-        assertEquals(40_000L, gold.seconds)
-        assertEquals(at(21) + 40_000L, gold.finishAt)
+        // 50,000 s at -20% is 40,000 s (11 h 6 m 40 s), rounded down to 10 minutes: 11 h.
+        assertEquals(39_600L, gold.seconds)
+        assertEquals(at(21) + 39_600L, gold.finishAt)
         // Research percent does not touch builder upgrades.
         val research = Bedtime.plan(planData, export, PlanSlot.BUILDER, at(21), sleep, utc, goldPass = GoldPassReduction(researchPercent = 20))!!.items.single()
         assertEquals(50_000L, research.seconds)
@@ -143,9 +144,9 @@ class WidgetTweaksTest {
         val base = BobPlanner.compute(bobData, bobExport(owned))!!
         val gold = BobPlanner.compute(bobData, bobExport(owned), gp)!!
         fun secs(p: BobPlan, k: BobKind) = p.rows.first { it.kind == k }.seconds
-        assertEquals(3240L, secs(gold, BobKind.TROOP)) // 3600 s at -10% research
-        assertEquals(2880L, secs(gold, BobKind.DEFENCE)) // 3600 s at -20% builder
-        assertEquals(Math.round(2 * 86_400 * 0.8), secs(gold, BobKind.GEAR_UP)) // Cannon gear-up, 2 days at -20%
+        assertEquals(3000L, secs(gold, BobKind.TROOP)) // 1 h at -10% research: 54 m, down to 50 m
+        assertEquals(2400L, secs(gold, BobKind.DEFENCE)) // 1 h at -20% builder: 48 m, down to 40 m
+        assertEquals(38 * 3600L, secs(gold, BobKind.GEAR_UP)) // Cannon gear-up, 2 days at -20%: 38.4 h, down to the hour
         assertEquals(base.rows.first { it.kind == BobKind.TROOP }.cost, gold.rows.first { it.kind == BobKind.TROOP }.cost) // costs unchanged
     }
 

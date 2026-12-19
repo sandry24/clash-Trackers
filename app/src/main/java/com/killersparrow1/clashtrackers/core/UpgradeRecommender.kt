@@ -578,7 +578,7 @@ object UpgradeRecommender {
             val step = entry.item.steps[copy.level]
             picks += UpgradePick(
                 entry.id, copy.level, copy.level + 1, secs, startAt, finishAt, !choice.awake, reason, withApprentice,
-                entry.gold.reduce(step.cost, JobCategory.BUILDER), step.resource,
+                entry.gold.price(step.cost, JobCategory.BUILDER), step.resource,
             )
             // The picked copy counts as done for the next picks, like a running upgrade. A hero takes one builder at a
             // time: his next level can go on once this one ends, like a hero whose upgrade is running.

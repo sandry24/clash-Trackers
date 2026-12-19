@@ -2,6 +2,8 @@ package com.killersparrow1.clashtrackers.core
 
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * Gold Pass time reductions the player set by hand (the game's export doesn't include them).
@@ -19,8 +21,25 @@ data class GoldPassReduction(val builderPercent: Int = 0, val researchPercent: I
         JobCategory.PET -> 0
     }
 
-    /** [base] (seconds or a price) with the reduction taken off: 10 days at 20% is 8 days. The boost cuts both. */
+    /**
+     * An upgrade time of [base] seconds with the boost taken off, rounded down as the game does: an upgrade under 30
+     * minutes keeps its seconds (rounded up), one up to a day goes down to 10 minutes, a longer one down to the hour.
+     * 12 h at 20% is 9 h 30 m (not 9 h 36 m), 1 day at 10% is 21 h 30 m, 20 m at 20% is 16 m.
+     */
     fun reduce(base: Long, category: JobCategory): Long {
+        val p = percentFor(category).coerceIn(0, MAX_PERCENT)
+        if (p == 0) return base
+        val cut = base * (100 - p) / 100.0
+        val step = when {
+            base < 30 * 60 -> return ceil(cut).toLong()
+            base <= 86_400 -> 600
+            else -> 3600
+        }
+        return floor(cut / step).toLong() * step
+    }
+
+    /** A price with the boost taken off: the builder and research boosts make upgrades cheaper as well as faster. */
+    fun price(base: Long, category: JobCategory): Long {
         val p = percentFor(category).coerceIn(0, MAX_PERCENT)
         return Math.round(base * (100 - p) / 100.0)
     }

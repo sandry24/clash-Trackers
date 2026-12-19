@@ -144,7 +144,7 @@ object LabPlanner {
             val (secs, end) = ends(item, lv[0], startAt)
             if (picks.size < count) {
                 val step = item.steps[lv[0]]
-                val cost = goldPass.reduce(step.cost, JobCategory.LAB)
+                val cost = goldPass.price(step.cost, JobCategory.LAB)
                 picks += LabPick(id, lv[0], lv[0] + 1, secs, startAt, end, !awake(end), chosen.index, skipped, cost, step.resource)
             }
             lv[0]++

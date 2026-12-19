@@ -163,7 +163,8 @@ class UpgradeRecommenderTest {
 
     @Test fun timesUseTheGoldPassBuilderBoost() {
         val rec = run(export(baseLevels), gold = GoldPassReduction(builderPercent = 20, researchPercent = 15))
-        assertEquals(Math.round(day * 0.8), rec.picks[0].seconds)
+        // 1 day at -20% is 19 h 12 m, rounded down to 10 minutes like the game: 19 h 10 m.
+        assertEquals(19 * 3600L + 10 * 60, rec.picks[0].seconds)
         assertEquals(rec.picks[0].startAt + rec.picks[0].seconds, rec.picks[0].finishAt)
     }
 
