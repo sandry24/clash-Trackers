@@ -152,6 +152,13 @@ object NextUpgradesUpdater {
         rv.setViewVisibility(R.id.apprentice, View.GONE)
         rv.setTextColor(R.id.breaks, t.error)
         rv.setViewVisibility(R.id.breaks, View.GONE)
+        // The launcher keeps the views of the last update when the layout is the same, so every 24 h amount is hidden
+        // first: with fewer resources than last time, the old ones would otherwise stay on screen next to the new.
+        rv.setViewVisibility(R.id.soon_label, View.GONE)
+        for ((icon, text) in SOON_SLOTS) {
+            rv.setViewVisibility(icon, View.GONE)
+            rv.setViewVisibility(text, View.GONE)
+        }
         val who = listOfNotNull(name, ctx.getString(R.string.next_widget_title)).joinToString(" · ")
         rv.setTextViewText(R.id.who, who)
         // Some launchers ignore fonts in widget layouts: the title is drawn as an image in the chosen font (not for the system font).
