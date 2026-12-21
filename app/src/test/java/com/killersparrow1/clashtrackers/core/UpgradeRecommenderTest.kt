@@ -47,7 +47,7 @@ class UpgradeRecommenderTest {
     ) = UpgradeRecommender.compute(d, e, builders, now, { e.timestamp + it.remainingAtT0 }, gold, sleep, utc, count = count, config = config)!!
 
     /** The defaults, with heroes waiting their turn (to test the rest of the order without the Queen jumping it). */
-    private val heroesWait = PlanConfig(mainHeroesFirst = false)
+    private val heroesWait = PlanConfig(mainHeroes = emptySet())
 
     @Test fun tracksComeFromTheData() {
         fun item(k: Char, c: Char) = MaxItem(k, null, emptyList(), c)
@@ -530,6 +530,40 @@ class UpgradeRecommenderTest {
         assertEquals(armyCamp, run(e, config = heroesWait).picks[0].itemId)
         // The same date either way: only the order changes.
         assertEquals(run(e, config = heroesWait).thReadyAt, on.thReadyAt)
+    }
+
+    @Test fun aSideHeroAtA100PercentTargetStillWaitsUnlessTicked() {
+        // The King at 100% goes as far as the Queen, but is not a main hero: the second builder goes to offense.
+        val e = export(baseLevels)
+        val full = PlanConfig(heroTargets = UpgradeRecommender.HERO_TARGETS + (king to 1.0))
+        val untick = run(e, config = full)
+        assertEquals(queen, untick.picks[0].itemId)
+        assertEquals(armyCamp, untick.picks[1].itemId)
+        // Ticked, he never waits either: both builders go to heroes.
+        val ticked = run(e, config = full.copy(mainHeroes = setOf(queen, king)))
+        assertEquals(setOf(queen, king), ticked.picks.take(2).map { it.itemId }.toSet())
+        // The target alone still counts for the date: the same work either way.
+        assertEquals(untick.thReadyAt, ticked.thReadyAt)
+    }
+
+    @Test fun theHeroLimitKeepsHeroesFreeToAttackWith() {
+        val e = export(baseLevels)
+        val both = PlanConfig(heroTargets = UpgradeRecommender.HERO_TARGETS + (king to 1.0), mainHeroes = setOf(queen, king))
+        val one = run(e, config = both.copy(heroLimit = 1), count = 12)
+        // One hero at a time: the second builder takes a building even though the King never waits.
+        assertEquals(queen, one.picks[0].itemId)
+        assertEquals(armyCamp, one.picks[1].itemId)
+        val heroes = one.picks.filter { it.itemId == queen || it.itemId == king }
+        heroes.forEach { a -> heroes.filter { it !== a }.forEach { b -> assertTrue(b.startAt >= a.finishAt || b.finishAt <= a.startAt) } }
+        // The hero work then takes one builder's worth of time on its own: 10 d (Queen 5 d + King 5 d).
+        assertTrue(one.thReadyAt >= 10 * day)
+        assertTrue(one.thReadyAt > run(e, config = both).thReadyAt)
+        // A running hero upgrade counts toward the limit.
+        val job = Job(JobCategory.BUILDER, JobSource.HERO, queen, 5, remainingAtT0 = 3 * day, helperLinked = false)
+        val busy = run(export(baseLevels + (queen to listOf(6)), listOf(job), mapOf(queen to listOf(5))), config = both.copy(heroLimit = 1))
+        assertTrue(busy.picks.filter { it.startAt < 3 * day }.none { it.itemId == king })
+        // No limit (0): both heroes at once, as before.
+        assertEquals(setOf(queen, king), run(e, config = both).picks.take(2).map { it.itemId }.toSet())
     }
 
     @Test fun withoutABottleneckTheApprenticeStaysOnAHeroThatIsUpgrading() {

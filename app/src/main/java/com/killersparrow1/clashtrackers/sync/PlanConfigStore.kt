@@ -18,6 +18,8 @@ object PlanConfigStore {
     private const val TRACK = "track."
     /** Heroes on a break, by id. */
     private const val BREAKS = "hero_breaks"
+    /** Main heroes (never wait for a builder), by id. */
+    private const val MAIN = "main_heroes"
 
     /** Bumped on every save so screens that read it redraw. */
     var version by mutableIntStateOf(0)
@@ -40,7 +42,10 @@ object PlanConfigStore {
             defaultHeroTarget = d.defaultHeroTarget,
             targets = targets,
             labFirst = p.getBoolean("lab_first", d.labFirst),
-            mainHeroesFirst = p.getBoolean("main_heroes_first", d.mainHeroesFirst),
+            // Before the per-hero choice there was one switch: off meant no hero jumps the queue.
+            mainHeroes = p.getStringSet(MAIN, null)?.mapNotNull { it.toIntOrNull() }?.toSet()
+                ?: if (p.getBoolean("main_heroes_first", true)) d.mainHeroes else emptySet(),
+            heroLimit = p.getInt("hero_limit", d.heroLimit),
             offenseFirst = p.getBoolean("offense_first", d.offenseFirst),
             apprenticeOnHeroes = p.getBoolean("apprentice_heroes", d.apprenticeOnHeroes),
             awakeSwitch = p.getBoolean("awake_switch", d.awakeSwitch),
@@ -54,7 +59,8 @@ object PlanConfigStore {
         config.heroTargets.forEach { (id, v) -> e.putInt("$HERO$id", (v * 100).roundToInt()) }
         config.targets.forEach { (t, v) -> e.putInt("$TRACK${t.name}", (v * 100).roundToInt()) }
         e.putBoolean("lab_first", config.labFirst)
-            .putBoolean("main_heroes_first", config.mainHeroesFirst)
+            .putStringSet(MAIN, config.mainHeroes.map { it.toString() }.toSet())
+            .putInt("hero_limit", config.heroLimit)
             .putBoolean("offense_first", config.offenseFirst)
             .putBoolean("apprentice_heroes", config.apprenticeOnHeroes)
             .putBoolean("awake_switch", config.awakeSwitch)

@@ -178,6 +178,21 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
                 }
             }
         }
+        item(key = "heroes") {
+            SectionCard(stringResource(R.string.upgrades_heroes_title)) {
+                Text(stringResource(R.string.upgrades_heroes_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Unlocked heroes (and any still ticked).
+                val heroes = rec.tracks.filter { it.id.type == TrackType.HERO && (it.done > 0 || it.id.heroId in config.mainHeroes) }
+                for (hero in heroes) {
+                    val id = hero.id.heroId ?: continue
+                    val main = id in config.mainHeroes
+                    ToggleRow(NextUpgradesText.trackLabel(context, hero.id, names), if (main) stringResource(R.string.upgrades_main_hero_on) else null, main) {
+                        save(config.copy(mainHeroes = if (it) config.mainHeroes + id else config.mainHeroes - id))
+                    }
+                }
+                HeroLimitRow(config.heroLimit, heroes.size.coerceAtLeast(1)) { save(config.copy(heroLimit = it)) }
+            }
+        }
         item(key = "breaks") {
             SectionCard(stringResource(R.string.upgrades_breaks_title)) {
                 Text(stringResource(R.string.upgrades_breaks_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -211,7 +226,6 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
         item(key = "priorities") {
             SectionCard(stringResource(R.string.upgrades_priorities_title)) {
                 Toggle(R.string.upgrades_lab_first, R.string.upgrades_lab_first_sub, config.labFirst) { save(config.copy(labFirst = it)) }
-                Toggle(R.string.upgrades_main_heroes, R.string.upgrades_main_heroes_sub, config.mainHeroesFirst) { save(config.copy(mainHeroesFirst = it)) }
                 Toggle(R.string.upgrades_offense_first, R.string.upgrades_offense_first_sub, config.offenseFirst) { save(config.copy(offenseFirst = it)) }
                 Toggle(R.string.upgrades_apprentice_heroes, R.string.upgrades_apprentice_heroes_sub, config.apprenticeOnHeroes) { save(config.copy(apprenticeOnHeroes = it)) }
                 Toggle(R.string.upgrades_awake_switch, R.string.upgrades_awake_switch_sub, config.awakeSwitch) { save(config.copy(awakeSwitch = it)) }
@@ -348,6 +362,24 @@ private fun TrackRow(label: String, status: TrackStatus, onTarget: (Int) -> Unit
 @Composable
 private fun Toggle(title: Int, sub: Int, checked: Boolean, onChange: (Boolean) -> Unit) =
     ToggleRow(stringResource(title), stringResource(sub), checked, onChange)
+
+/** "Heroes upgrading at once": No limit, or 1 up to [max], with − and + buttons. */
+@Composable
+private fun HeroLimitRow(limit: Int, max: Int, onChange: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(stringResource(R.string.upgrades_hero_limit), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.upgrades_hero_limit_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        // 0 = no limit: − from no limit goes to one below the number of heroes, + past the number of heroes is no limit.
+        TextButton(onClick = { onChange(if (limit <= 0) (max - 1).coerceAtLeast(1) else (limit - 1).coerceAtLeast(1)) }, enabled = limit != 1) { Text("−") }
+        Text(
+            if (limit <= 0) stringResource(R.string.upgrades_hero_limit_none) else limit.toString(),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        TextButton(onClick = { onChange(if (limit <= 0 || limit + 1 >= max) 0 else limit + 1) }, enabled = limit > 0) { Text("+") }
+    }
+}
 
 @Composable
 private fun ToggleRow(title: String, sub: String?, checked: Boolean, onChange: (Boolean) -> Unit) {

@@ -72,11 +72,18 @@ data class PlanConfig(
     /** The Laboratory and the Hero Hall go first whenever they can be upgraded. */
     val labFirst: Boolean = true,
     /**
-     * Heroes with a 100% target (the Queen and the Warden by default) get a builder whenever they are free, like the
-     * bottleneck hero, even when the level ends at night. Off: they wait their turn until their chain sets the date,
+     * Main heroes (the Queen and the Warden by default) get a builder whenever they are free, like the bottleneck
+     * hero, even when the level ends at night. Any other hero waits its turn until its chain sets the date, whatever
+     * its target: a 100% target says how far it goes, not that it jumps the queue. Empty: every hero waits its turn,
      * which leaves them idle for long stretches and makes them the last thing running if anything slips.
      */
-    val mainHeroesFirst: Boolean = true,
+    val mainHeroes: Set<Int> = UpgradeRecommender.MAIN_HEROES,
+    /**
+     * At most this many heroes upgrading at once (0 = no limit), so enough are left to attack with. Counts running
+     * hero upgrades too. A low limit can push the TH-ready date back: the hero work then needs that many builders'
+     * worth of time on its own.
+     */
+    val heroLimit: Int = 0,
     /** Offense buildings go before everything but the Lab and the hero priority. */
     val offenseFirst: Boolean = true,
     /**
@@ -145,7 +152,8 @@ data class Recommendation(
  * Each free builder takes, in order:
  *  1. the Laboratory building, then the Hero Hall, whenever they can be upgraded;
  *  2. the bottleneck hero: one whose chain alone would set the TH-ready date (the Apprentice stays on it), and
- *     with [PlanConfig.mainHeroesFirst] every hero with a 100% target, the longest chain first;
+ *     every hero in [PlanConfig.mainHeroes], the longest chain first; while [PlanConfig.heroLimit] heroes are
+ *     upgrading, no hero is picked;
  *  3. offense buildings, until they are all maxed;
  *  3b. a building not built yet (with [PlanConfig.catchUp]): it counts as needed whatever its group's target;
  *  4. otherwise the track furthest below its share: a track with work X needs X / clock builders, and the track's
@@ -172,6 +180,9 @@ object UpgradeRecommender {
 
     /** Targets per track. Heroes not listed (also future ones) use [DEFAULT_HERO_TARGET]. */
     val HERO_TARGETS = mapOf(QUEEN to 1.0, WARDEN to 1.0)
+
+    /** The heroes that never wait for a builder, by default. */
+    val MAIN_HEROES = setOf(QUEEN, WARDEN)
     const val DEFAULT_HERO_TARGET = 0.75
     val TARGETS = mapOf(
         TrackType.OFFENSE to 1.0,
@@ -410,7 +421,11 @@ object UpgradeRecommender {
         fun chain(track: TrackId): Long = pace.waits.getValue(track) +
             if (track.type == TrackType.HERO && track.heroId == home) Math.round(left0.getValue(track) / (1 + rate)) else left0.getValue(track)
         val heroMax = left0.keys.filter { it.type == TrackType.HERO }.maxOfOrNull { chain(it) } ?: 0L
-        val clock = maxOf(pace.loadClock, heroMax)
+        // With a hero limit the hero work also needs that many builders' worth of time (his sessions mostly help there).
+        val heroLanes = if (config.heroLimit <= 0) 0L else Math.round(
+            left0.keys.filter { it.type == TrackType.HERO }.sumOf { chain(it) }.toDouble() / (config.heroLimit + rate),
+        )
+        val clock = maxOf(pace.loadClock, heroMax, heroLanes)
         fun ideal(track: TrackId, left: Long): Double =
             if (clock <= 0) 0.0 else left.toDouble() / clock
 
@@ -450,8 +465,10 @@ object UpgradeRecommender {
             // Builders still busy on each track when this pick starts.
             val active = running.filter { it.second > startAt }.mapNotNull { itemTrack[it.first.dataId] } +
                 pickedTracks.filter { it.second > startAt }.map { it.first }
-            val options = byTrack.keys.filter { t -> candidates(byTrack.getValue(t), startAt).isNotEmpty() }
-            if (options.isEmpty()) break
+            // At the hero limit no hero is picked: this builder takes a building.
+            val heroesFull = config.heroLimit > 0 && active.count { it.type == TrackType.HERO } >= config.heroLimit
+            val options = byTrack.keys.filter { t -> (!heroesFull || t.type != TrackType.HERO) && candidates(byTrack.getValue(t), startAt).isNotEmpty() }
+            if (options.isEmpty()) { if (heroesFull) continue else break }
             val behind = options.filter { leftToTarget(it, byTrack.getValue(it), config) > 0 }
             val labEntry = if (!config.labFirst) null else entries.firstOrNull { it.id == LABORATORY && candidates(listOf(it), startAt).isNotEmpty() }
             val hallEntry = if (!config.labFirst) null else entries.firstOrNull { it.id == HERO_HALL && candidates(listOf(it), startAt).isNotEmpty() }
@@ -459,7 +476,7 @@ object UpgradeRecommender {
             val byNeed = compareBy<TrackId>({ t -> ideal(t, left0.getValue(t)) - active.count { it == t } }, { t -> leftToTarget(t, byTrack.getValue(t), config) }).reversed()
             val criticalHero = behind.filter {
                 it.type == TrackType.HERO && chain(it) > 0 &&
-                    (chain(it) >= clock || it.heroId == home || (config.mainHeroesFirst && config.target(it) >= 1.0))
+                    (chain(it) >= clock || it.heroId == home || it.heroId in config.mainHeroes)
             }
                 .maxByOrNull { chain(it) }
             val offense = if (!config.offenseFirst) null else behind.firstOrNull { it.type == TrackType.OFFENSE }
@@ -485,7 +502,7 @@ object UpgradeRecommender {
             } else if (criticalHero != null) {
                 // 2. The hero that sets the TH-ready date never waits. With the Apprentice on the bottleneck hero its
                 //    chain can come in just under the builders' workload; it is still his, so it still never waits.
-                //    With mainHeroesFirst, a hero with a 100% target never waits either.
+                //    A main hero never waits either.
                 track = criticalHero
                 filler = false
             } else if (offense != null) {
