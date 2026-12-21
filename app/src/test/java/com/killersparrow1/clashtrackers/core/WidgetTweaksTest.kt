@@ -46,8 +46,11 @@ class WidgetTweaksTest {
     @Test fun finishLabelShowsTheClockTime() {
         assertEquals("23:40", FinishLabel.text(at(23, 40), at(20, 0), utc, Locale.US))
         assertEquals("11:40 PM", FinishLabel.text(at(23, 40), at(20, 0), utc, Locale.US, use24h = false))
-        // A day or more away: the weekday too (14 Nov 2026 is a Saturday).
+        // Another day: the weekday too (14 Nov 2026 is a Saturday).
         assertEquals("Mon 09:15", FinishLabel.text(at(9, 15, 16), at(8, 0, 14), utc, Locale.US))
+        // Even less than 24 hours away: 13:00 tomorrow is not 13:00 today.
+        assertEquals("Sun 13:00", FinishLabel.text(at(13, 0, 15), at(20, 0, 14), utc, Locale.US))
+        assertEquals("Sun 00:30", FinishLabel.text(at(0, 30, 15), at(23, 50, 14), utc, Locale.US))
     }
 
     @Test fun finishLabelWarnsInsideBedtime() {

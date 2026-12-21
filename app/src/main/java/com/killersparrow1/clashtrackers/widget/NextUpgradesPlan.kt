@@ -137,12 +137,8 @@ internal object NextUpgradesText {
     }
 
     /** A clock time, with the weekday when it is not today. */
-    fun clock(at: Long, now: Long, zone: ZoneId, locale: Locale, use24h: Boolean): String {
-        val time = if (use24h) "HH:mm" else "h:mm a"
-        val day = Instant.ofEpochSecond(at).atZone(zone).toLocalDate()
-        val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
-        return DateTimeFormatter.ofPattern(if (day == today) time else "EEE $time", locale).format(Instant.ofEpochSecond(at).atZone(zone))
-    }
+    fun clock(at: Long, now: Long, zone: ZoneId, locale: Locale, use24h: Boolean): String =
+        FinishLabel.text(at, now, zone, locale, use24h)
 
     /** "20h 24m · Apprentice · starts Sun 9:29 PM · ends Mon 11:53 AM" (the bedtime "!" is added by the caller). */
     fun detail(ctx: Context, pick: UpgradePick, now: Long, zone: ZoneId, locale: Locale, use24h: Boolean): String {
