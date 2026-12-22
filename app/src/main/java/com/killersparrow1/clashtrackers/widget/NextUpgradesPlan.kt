@@ -196,6 +196,7 @@ internal object NextUpgradesText {
         r.catchUpBest?.let { return ctx.getString(R.string.next_reason_catchup, names.name(pick.itemId), it) }
         if (r.priority == PickPriority.LAB) return ctx.getString(R.string.next_reason_lab)
         if (r.priority == PickPriority.HERO_HALL) return ctx.getString(R.string.next_reason_hero_hall)
+        if (r.priority == PickPriority.NEW_BUILDING) return ctx.getString(R.string.next_reason_new_building)
         if (r.priority == PickPriority.OFFENSE) {
             val offense = rec.tracks.firstOrNull { it.id == r.track }
             return ctx.getString(R.string.next_reason_offense, ((offense?.done ?: 0.0) * 100).toInt())

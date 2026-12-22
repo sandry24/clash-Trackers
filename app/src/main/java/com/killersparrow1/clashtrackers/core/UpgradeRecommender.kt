@@ -49,15 +49,15 @@ data class PickReason(
     val critical: Boolean = false,
     /** Every track is on schedule (or at its target): this one just keeps a builder busy. */
     val filler: Boolean = false,
-    /** A copy far behind the others of its kind (below half the best one's level, which is this): it goes first. */
+    /** A built copy far behind the others of its kind (the best one's level is this): it goes first. Not for a copy not built yet. */
     val catchUpBest: Int? = null,
-    /** Picked ahead of the balancing: the Laboratory building or offense, which always go first. */
+    /** Picked ahead of the balancing: the Laboratory building, the Hero Hall, a building not built yet, or offense. */
     val priority: PickPriority? = null,
     /** The group the balancing chose had nothing that ends while you are awake, so this group (also behind) went instead. */
     val awakeInsteadOf: TrackId? = null,
 )
 
-enum class PickPriority { LAB, HERO_HALL, OFFENSE }
+enum class PickPriority { LAB, HERO_HALL, OFFENSE, NEW_BUILDING }
 
 /**
  * What the player can change in the Upgrades tab. The defaults are the semi-rush plan.
@@ -507,11 +507,13 @@ object UpgradeRecommender {
             } else if (newTrack != null) {
                 // 3. A building not built yet: it is needed whatever its group's target, its first levels are cheap and
                 //    quick, and a layout can only place what is built. It goes before the main heroes: they are not on
-                //    the TH-ready date, so they lose a day at most. The tracks behind stand by for a bedtime switch.
+                //    the TH-ready date, so they lose a day at most. If it would end at night, a main hero takes this
+                //    builder instead (below); without one, offense and then the tracks behind stand by for a bedtime switch.
                 track = newTrack
                 filler = false
                 onlyNew = true
-                ranked = listOf(newTrack) + behind.filter { it != newTrack }.sortedWith(byNeed)
+                priority = PickPriority.NEW_BUILDING
+                ranked = listOf(newTrack) + listOfNotNull(offense) + behind.filter { it != newTrack && it != offense }.sortedWith(byNeed)
             } else if (mainHero != null) {
                 // 4. A main hero, before anything else.
                 track = mainHero
@@ -586,6 +588,15 @@ object UpgradeRecommender {
                 withApprentice,
                 onlyNew,
             )
+            if (onlyNew && config.awakeSwitch && !choice.awake && mainHero != null) {
+                // A new building that would end at night gives this builder to the main hero, as if it were not there:
+                // a bedtime switch must not put a lower group ahead of him. The next builder tries the building again.
+                track = mainHero
+                priority = null
+                withApprentice = carries(mainHero)
+                choice = choose(byTrack.getValue(mainHero), withApprentice)
+                ranked = emptyList()
+            }
             var awakeInsteadOf: TrackId? = null
             if (config.awakeSwitch && !choice.awake && ranked.size > 1) {
                 // Nothing in the chosen track ends while you are awake: the next track behind with an upgrade that does.
@@ -604,7 +615,7 @@ object UpgradeRecommender {
             val reason = PickReason(
                 track, ideal(track, left0.getValue(track)), active.count { it == track },
                 critical = track.type == TrackType.HERO && chain(track) > 0 && chain(track) >= clock, filler = filler,
-                catchUpBest = if (choice.catchUp) best(entry) else null,
+                catchUpBest = if (choice.catchUp && copy.level > 0) best(entry) else null,
                 priority = priority,
                 awakeInsteadOf = awakeInsteadOf,
             )

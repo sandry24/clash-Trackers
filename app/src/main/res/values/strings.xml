@@ -490,6 +490,7 @@
     <string name="next_reason_awake">Ends while you\'re awake (nothing in %1$s does)</string>
     <string name="next_reason_lab">Lab first: unlocks the next research levels</string>
     <string name="next_reason_hero_hall">Hero Hall first: unlocks the next hero levels</string>
+    <string name="next_reason_new_building">New building: needed for your layout</string>
     <string name="next_reason_offense">Offense first: %1$d%% done</string>
     <string name="next_reason_filler">All tracks on schedule, keeps a builder busy</string>
     <string name="next_nothing">Nothing left to upgrade at this Town Hall</string>

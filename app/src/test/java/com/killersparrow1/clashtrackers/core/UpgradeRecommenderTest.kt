@@ -337,7 +337,9 @@ class UpgradeRecommenderTest {
         val rec = run(export(owned), builders = 1, config = heroesWait)
         assertEquals(cannon, rec.picks[0].itemId)
         assertEquals(0, rec.picks[0].fromLevel)
-        assertEquals(5, rec.picks[0].reason.catchUpBest)
+        // Shown as a new building, not as catching up with the Cannon at 5.
+        assertEquals(PickPriority.NEW_BUILDING, rec.picks[0].reason.priority)
+        assertNull(rec.picks[0].reason.catchUpBest)
         assertEquals(7 * day, rec.thReadyAt)
         // Only the building is needed, not catching it up past the target: the Queen goes next.
         assertEquals(queen, rec.picks[1].itemId)
@@ -553,7 +555,23 @@ class UpgradeRecommenderTest {
         val one = run(e, builders = 1)
         assertEquals(cannon, one.picks[0].itemId)
         assertEquals(0, one.picks[0].fromLevel)
+        assertEquals(PickPriority.NEW_BUILDING, one.picks[0].reason.priority)
         assertEquals(queen, one.picks[1].itemId)
+        // Two not built: both say "new building", the second never "catching up" with the first.
+        val two = run(export(baseLevels + (cannon to emptyList())), builders = 2, config = heroesWait)
+        val built = two.picks.filter { it.itemId == cannon && it.fromLevel == 0 }
+        assertEquals(2, built.size)
+        built.forEach { assertEquals(PickPriority.NEW_BUILDING, it.reason.priority); assertNull(it.reason.catchUpBest) }
+    }
+
+    @Test fun aNewBuildingThatEndsAtNightGivesItsBuilderToTheMainHero() {
+        // 06:00, asleep until 07:00, one builder free now. The new Cannon (2 days) and the Queen (1 day) would both end
+        // at night; only the Gold Mine (1 h) ends while awake. The bedtime switch must not put the Gold Mine ahead of
+        // the Queen: a main hero takes the builder, even at night, and the Cannon waits for the next builder.
+        val e = export(baseLevels + (cannon to listOf(2)))
+        val rec = run(e, builders = 1, now = 6 * 3600L, sleep = SleepWindow(22 * 60, 7 * 60))
+        assertEquals(queen, rec.picks[0].itemId)
+        assertNull(rec.picks[0].reason.awakeInsteadOf)
     }
 
     @Test fun aBottleneckHeroStillGoesBeforeANewBuilding() {
