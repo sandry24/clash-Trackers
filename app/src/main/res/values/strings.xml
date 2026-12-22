@@ -464,8 +464,8 @@
     <string name="upgrades_track_value">%1$d%% · target %2$d%%</string>
     <string name="upgrades_priorities_title">Priorities</string>
     <string name="upgrades_heroes_title">Main heroes</string>
-    <string name="upgrades_heroes_hint">A main hero gets the next free builder, even if the level ends at night. The others wait their turn until they hold up the TH-ready date. Their target only says how far they go.</string>
-    <string name="upgrades_main_hero_on">Never waits for a builder</string>
+    <string name="upgrades_heroes_hint">A main hero gets the next free builder, even if the level ends at night. Only the Lab, the Hero Hall and buildings not built yet go before it. The others wait their turn until they hold up the TH-ready date. Their target only says how far they go.</string>
+    <string name="upgrades_main_hero_on">Gets the next free builder</string>
     <string name="upgrades_hero_limit">Heroes upgrading at once</string>
     <string name="upgrades_hero_limit_sub">Leaves the rest free to attack with. A low limit can push the TH-ready date back.</string>
     <string name="upgrades_hero_limit_none">No limit</string>
@@ -485,7 +485,7 @@
     <string name="upgrades_awake_switch">Finish while awake</string>
     <string name="upgrades_awake_switch_sub">When nothing in the chosen group ends while you\'re awake, take another group that\'s behind.</string>
     <string name="upgrades_catch_up">Catch up new buildings</string>
-    <string name="upgrades_catch_up_sub">A copy far behind its best one (below half, or 3 or more levels lower) goes first, and buildings not built yet are built right after offense. Low levels are quick and cheap.</string>
+    <string name="upgrades_catch_up_sub">A copy far behind its best one (below half, or 3 or more levels lower) goes first, and buildings not built yet are built before the main heroes and offense, so you can place them in your layout. Low levels are quick and cheap.</string>
     <string name="upgrades_reset">Reset to defaults</string>
     <string name="next_reason_awake">Ends while you\'re awake (nothing in %1$s does)</string>
     <string name="next_reason_lab">Lab first: unlocks the next research levels</string>

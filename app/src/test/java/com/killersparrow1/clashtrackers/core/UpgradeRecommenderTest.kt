@@ -546,6 +546,25 @@ class UpgradeRecommenderTest {
         assertEquals(untick.thReadyAt, ticked.thReadyAt)
     }
 
+    @Test fun aBuildingNotBuiltYetGoesBeforeTheMainHeroes() {
+        // The second Cannon is not built. With one builder the Queen's 5 days are not on the TH-ready date, so the
+        // new Cannon goes first (a layout can only place what is built), then the Queen, then offense.
+        val e = export(baseLevels + (cannon to listOf(2)))
+        val one = run(e, builders = 1)
+        assertEquals(cannon, one.picks[0].itemId)
+        assertEquals(0, one.picks[0].fromLevel)
+        assertEquals(queen, one.picks[1].itemId)
+    }
+
+    @Test fun aBottleneckHeroStillGoesBeforeANewBuilding() {
+        // With many builders the Queen's chain alone sets the TH-ready date: she never waits, not even for a new building.
+        val e = export(baseLevels + (cannon to listOf(2)))
+        val many = run(e, builders = 6)
+        assertEquals(queen, many.picks[0].itemId)
+        assertEquals(cannon, many.picks[1].itemId)
+        assertEquals(0, many.picks[1].fromLevel)
+    }
+
     @Test fun theHeroLimitKeepsHeroesFreeToAttackWith() {
         val e = export(baseLevels)
         val both = PlanConfig(heroTargets = UpgradeRecommender.HERO_TARGETS + (king to 1.0), mainHeroes = setOf(queen, king))

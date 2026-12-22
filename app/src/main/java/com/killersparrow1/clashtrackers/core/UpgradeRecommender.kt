@@ -151,14 +151,15 @@ data class Recommendation(
  * left to the targets / builders) and the longest hero chain, since a hero takes one builder at a time.
  * Each free builder takes, in order:
  *  1. the Laboratory building, then the Hero Hall, whenever they can be upgraded;
- *  2. the bottleneck hero: one whose chain alone would set the TH-ready date (the Apprentice stays on it), and
- *     every hero in [PlanConfig.mainHeroes], the longest chain first; while [PlanConfig.heroLimit] heroes are
- *     upgrading, no hero is picked;
- *  3. offense buildings, until they are all maxed;
- *  3b. a building not built yet (with [PlanConfig.catchUp]): it counts as needed whatever its group's target;
- *  4. otherwise the track furthest below its share: a track with work X needs X / clock builders, and the track's
+ *  2. the bottleneck hero: one whose chain alone would set the TH-ready date (the Apprentice stays on it);
+ *  3. a building not built yet (with [PlanConfig.catchUp]): it counts as needed whatever its group's target, and a
+ *     layout can only place what is built;
+ *  4. every hero in [PlanConfig.mainHeroes], the longest chain first; while [PlanConfig.heroLimit] heroes are
+ *     upgrading, no hero is picked (in 2 or 4);
+ *  5. offense buildings, until they are all maxed;
+ *  6. otherwise the track furthest below its share: a track with work X needs X / clock builders, and the track's
  *     count goes up before the next pick, so the picks spread over the tracks that are behind.
- * For 3 and 4: when nothing in that track would end while you are awake, the next track behind that has such an
+ * For 3, 5 and 6: when nothing in that track would end while you are awake, the next track behind that has such an
  * upgrade goes instead. Other heroes are tracks like any other: the Apprentice never changes what gets built.
  *
  * The Apprentice ([apprenticeHero]): on the bottleneck hero if there is one, since every hour he saves there is an hour
@@ -474,11 +475,10 @@ object UpgradeRecommender {
             val hallEntry = if (!config.labFirst) null else entries.firstOrNull { it.id == HERO_HALL && candidates(listOf(it), startAt).isNotEmpty() }
             // Tracks behind, most in need of a builder first.
             val byNeed = compareBy<TrackId>({ t -> ideal(t, left0.getValue(t)) - active.count { it == t } }, { t -> leftToTarget(t, byTrack.getValue(t), config) }).reversed()
-            val criticalHero = behind.filter {
-                it.type == TrackType.HERO && chain(it) > 0 &&
-                    (chain(it) >= clock || it.heroId == home || it.heroId in config.mainHeroes)
-            }
-                .maxByOrNull { chain(it) }
+            val heroesBehind = behind.filter { it.type == TrackType.HERO && chain(it) > 0 }
+            // The hero that sets the TH-ready date (or carries the Apprentice), and the main heroes, longest chain first.
+            val bottleneckHero = heroesBehind.filter { chain(it) >= clock || it.heroId == home }.maxByOrNull { chain(it) }
+            val mainHero = heroesBehind.filter { it.heroId in config.mainHeroes }.maxByOrNull { chain(it) }
             val offense = if (!config.offenseFirst) null else behind.firstOrNull { it.type == TrackType.OFFENSE }
             // A group with a building not built yet (with the catch-up switch on), most in need first.
             val newTrack = if (!config.catchUp) null else behind
@@ -499,27 +499,31 @@ object UpgradeRecommender {
                 track = hallEntry.track
                 filler = false
                 priority = PickPriority.HERO_HALL
-            } else if (criticalHero != null) {
+            } else if (bottleneckHero != null) {
                 // 2. The hero that sets the TH-ready date never waits. With the Apprentice on the bottleneck hero its
                 //    chain can come in just under the builders' workload; it is still his, so it still never waits.
-                //    A main hero never waits either.
-                track = criticalHero
+                track = bottleneckHero
                 filler = false
-            } else if (offense != null) {
-                // 3. Offense before anything else; the tracks behind stand by for a bedtime switch.
-                track = offense
-                filler = false
-                priority = PickPriority.OFFENSE
-                ranked = listOf(offense) + behind.filter { it != offense }.sortedWith(byNeed)
             } else if (newTrack != null) {
-                // 3b. A building not built yet: it is needed whatever its group's target, and its first levels are
-                //     cheap and quick. The tracks behind stand by for a bedtime switch.
+                // 3. A building not built yet: it is needed whatever its group's target, its first levels are cheap and
+                //    quick, and a layout can only place what is built. It goes before the main heroes: they are not on
+                //    the TH-ready date, so they lose a day at most. The tracks behind stand by for a bedtime switch.
                 track = newTrack
                 filler = false
                 onlyNew = true
                 ranked = listOf(newTrack) + behind.filter { it != newTrack }.sortedWith(byNeed)
+            } else if (mainHero != null) {
+                // 4. A main hero, before anything else.
+                track = mainHero
+                filler = false
+            } else if (offense != null) {
+                // 5. Offense before the rest; the tracks behind stand by for a bedtime switch.
+                track = offense
+                filler = false
+                priority = PickPriority.OFFENSE
+                ranked = listOf(offense) + behind.filter { it != offense }.sortedWith(byNeed)
             } else if (behind.isNotEmpty()) {
-                // 4. The track furthest behind; the others behind, in order, stand by for a bedtime switch.
+                // 6. The track furthest behind; the others behind, in order, stand by for a bedtime switch.
                 ranked = behind.sortedWith(byNeed)
                 track = ranked.first()
                 filler = false
