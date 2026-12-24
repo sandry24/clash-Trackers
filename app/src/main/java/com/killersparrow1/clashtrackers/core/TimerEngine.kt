@@ -14,6 +14,7 @@ const val DEFAULT_HELPER_PERIOD_SEC = 23 * HOUR
  * "seconds saved per [boostDurationSec] window", i.e. extra speed = saving / duration:
  *  - Builder potion 9 h saved per hour  → 10×
  *  - Builder Bite   1 h saved per hour  →  2×
+ *  - Study Soup     3 h saved per hour  →  4×
  *  - Research/Pet potion 23 h per hour  → 24×
  *  - Helpers: saving = helper level in hours per hour (Apprentice lvl 8 → 9× total speed).
  *    This is the game's "Working speed ×N" convention, which means N hours *saved* per hour.
@@ -23,8 +24,8 @@ data class BoostSettings(
     val boostDurationSec: Long = HOUR,
     val builderPotionSavingSec: Long = 9 * HOUR,
     val builderBiteSavingSec: Long = 1 * HOUR,
-    /** Study Soup (magic snack for the Laboratory): same 2x as the Builder Bite. */
-    val studySoupSavingSec: Long = 1 * HOUR,
+    /** Study Soup (magic snack for the Laboratory): 4x, unlike the 2x Builder Bite. */
+    val studySoupSavingSec: Long = 3 * HOUR,
     val researchPotionSavingSec: Long = 23 * HOUR,
     val petPotionSavingSec: Long = 23 * HOUR,
     /** A Clock Tower potion hour runs the Builder Base builders at 10x, like a builder potion: 9 h saved. */

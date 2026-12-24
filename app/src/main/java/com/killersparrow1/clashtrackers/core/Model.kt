@@ -74,7 +74,7 @@ data class VillageExport(
     val petBoostRemaining: Long? = null,
     /** `boosts.builder_consumable`: seconds left on an active Builder Bite (2x builders) at T0, or null. */
     val builderBiteRemaining: Long? = null,
-    /** `boosts.lab_consumable`: seconds left on an active Study Soup (2x Laboratory) at T0, or null. */
+    /** `boosts.lab_consumable`: seconds left on an active Study Soup (4x Laboratory) at T0, or null. */
     val studySoupRemaining: Long? = null,
     /** Clock Tower (Builder Base) level; null when the export has no Clock Tower. */
     val clockTowerLevel: Int? = null,

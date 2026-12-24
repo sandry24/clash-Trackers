@@ -57,6 +57,21 @@ class PotionBoostsTest {
         assertEquals(7192L, export.builderBiteRemaining)
     }
 
+    @Test fun studySoupRunsTheLabAtFourTimesSpeed() {
+        val lab = Job(JobCategory.LAB, JobSource.entries.first(), 4000000, currentLevel = 4, remainingAtT0 = 10 * 3600L, helperLinked = false)
+        fun rate(vararg types: BoostType): Double {
+            val uses = types.map { BoostUse(it, 1000L, 4600L) }
+            val (export, _) = sync("""{"clocktower_cooldown":100}""")
+            return 1 + TimerEngine().boostsFor(lab, export, HelperLinks(), uses).sumOf { it.extraRateAt(1000L) }
+        }
+        assertEquals(4.0, rate(BoostType.STUDY_SOUP), 1e-9)
+        // With a Research Potion the two add up: 24x + 3 = 27x.
+        assertEquals(27.0, rate(BoostType.STUDY_SOUP, BoostType.RESEARCH_POTION), 1e-9)
+        // Settings saved while the default was 1 h leave it out, so they get the new value too.
+        assertEquals(3 * 3600L, AppState.JSON.decodeFromString(BoostSettings.serializer(), "{}").studySoupSavingSec)
+        assertEquals("{}", AppState.JSON.encodeToString(BoostSettings.serializer(), BoostSettings()))
+    }
+
     @Test fun noBoostsMeansNoPotions() {
         val (export, state) = sync("""{"clocktower_cooldown":100}""")
         assertNull(export.labBoostRemaining)
