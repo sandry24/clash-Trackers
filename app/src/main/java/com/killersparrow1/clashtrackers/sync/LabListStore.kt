@@ -6,8 +6,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * The lab list from the Upgrades tab: the troops, spells and siege machines to research, top first. One list for every
- * village (it describes the armies you play). Kept apart from [PlanConfigStore] so "Reset to defaults" leaves it alone.
+ * The player's order for the lab from the Upgrades tab: troops, spells and siege machines, top first. What is not in it
+ * follows behind (see [com.killersparrow1.clashtrackers.core.LabPlanner.order]). One order for every village (it describes
+ * the armies you play). Kept apart from [PlanConfigStore] so "Reset to defaults" leaves it alone.
  */
 object LabListStore {
     private const val PREFS = "lab_list"

@@ -1,20 +1,30 @@
 package com.killersparrow1.clashtrackers.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -26,6 +36,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,15 +44,23 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.killersparrow1.clashtrackers.R
+import com.killersparrow1.clashtrackers.core.LabListText
+import com.killersparrow1.clashtrackers.core.LabPick
+import com.killersparrow1.clashtrackers.core.LabPlan
 import com.killersparrow1.clashtrackers.core.LabPlanner
+import com.killersparrow1.clashtrackers.core.LabRow
+import com.killersparrow1.clashtrackers.core.NameMap
 import com.killersparrow1.clashtrackers.core.PlanConfig
+import com.killersparrow1.clashtrackers.core.Recommendation
 import com.killersparrow1.clashtrackers.core.TrackStatus
 import com.killersparrow1.clashtrackers.core.TrackType
 import com.killersparrow1.clashtrackers.core.VillageExport
@@ -56,6 +75,7 @@ import com.killersparrow1.clashtrackers.widget.NextUpgradesText
 import com.killersparrow1.clashtrackers.widget.NextUpgradesUpdater
 import com.killersparrow1.clashtrackers.widget.WidgetIcons
 import java.time.ZoneId
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -63,12 +83,15 @@ import kotlinx.coroutines.launch
 private const val PICKS = 5
 
 /** How many researches the tab lists (the widget shows the first). */
-private const val LAB_PICKS = 5
+private const val LAB_PICKS = 3
+
+/** How many rows of the lab priority list show before "Show all". */
+private const val LAB_ROWS = 5
 
 /**
  * The Upgrades tab: the same plan as the Next upgrades widget with more picks, how far each track is, and the
- * settings behind it (targets per track and a few priorities), then the lab plan and its list. Changes apply to the
- * widget too.
+ * settings behind it (targets per track and a few priorities), and the lab plan with its priority list
+ * ([LabListCard]). Changes apply to the widget too.
  */
 @Composable
 internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Long) {
@@ -77,7 +100,6 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
     val repo = remember { StateRepository(context.applicationContext) }
     var config by remember(PlanConfigStore.version) { mutableStateOf(PlanConfigStore.get(context)) }
     var labList by remember(LabListStore.version) { mutableStateOf(LabListStore.get(context)) }
-    var adding by remember { mutableStateOf(false) }
     var plan by remember { mutableStateOf<NextUpgradesPlan.Result?>(null) }
     // Recomputed on a sync (a new export), a settings or lab list change, a Gold Pass change and every minute.
     LaunchedEffect(selectedTag, export, PlanConfigStore.version, LabListStore.version, GoldPassStore.version, now / 60) {
@@ -123,59 +145,38 @@ internal fun UpgradesPage(selectedTag: String?, export: VillageExport?, now: Lon
                     PlanRow(pick.itemId, pick.toLevel, NextUpgradesText.title(context, names, pick), NextUpgradesText.detail(context, pick, now, zone, locale, use24h),
                         pick.finishesInBedtime, NextUpgradesText.reason(context, pick, rec, names), pick.cost, pick.resource)
                 }
+                rec.goblin?.let { pick ->
+                    HorizontalDivider()
+                    PlanRow(pick.itemId, pick.toLevel, NextUpgradesText.title(context, names, pick), NextUpgradesText.detail(context, pick, now, zone, locale, use24h),
+                        pick.finishesInBedtime, stringResource(R.string.upgrades_goblin_reason, stringResource(R.string.goblin_builder), NextUpgradesText.reason(context, pick, rec, names)),
+                        pick.cost, pick.resource)
+                }
                 NextUpgradesText.apprenticeLine(context, plan?.apprentice, rec, names, now, zone, locale, use24h)?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
                 }
             }
         }
-        item(key = "lab") {
-            val lab = plan?.lab
-            val owned = remember(export) { runCatching { LabPlanner.owned(MaxDataStore.get(context), export) }.getOrDefault(emptyList()) }
-                .associateBy { it.first }
-            SectionCard(stringResource(R.string.upgrades_lab_title)) {
-                Text(stringResource(R.string.upgrades_lab_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (labList.isEmpty()) {
-                    Text(stringResource(R.string.upgrades_lab_empty), style = MaterialTheme.typography.bodyMedium)
-                } else if (lab != null) {
-                    lab.doneAt?.let { at ->
-                        val days = "${((at - now + 43_200) / 86_400).coerceAtLeast(0)} ${NextUpgradesText.units(context).d}"
-                        Text(stringResource(R.string.upgrades_lab_done_at, NextUpgradesText.labDate(at, zone, locale), days), style = MaterialTheme.typography.titleMedium)
-                    }
-                    NextUpgradesText.labDaysLate(lab, rec)?.let { late ->
-                        Text(
-                            context.resources.getQuantityString(R.plurals.upgrades_lab_late, late, late),
-                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+        plan?.lab?.let { lab ->
+            item(key = "lab") {
+                SectionCard(stringResource(R.string.upgrades_lab_title)) {
                     if (lab.picks.isEmpty()) Text(stringResource(R.string.lab_done_detail), style = MaterialTheme.typography.bodyMedium)
                     lab.picks.forEachIndexed { i, pick ->
                         if (i > 0) HorizontalDivider()
-                        PlanRow(pick.itemId, pick.toLevel, NextUpgradesText.labTitle(context, names, pick),
-                            NextUpgradesText.labDetail(context, pick, now, zone, locale, use24h), pick.finishesInBedtime,
-                            NextUpgradesText.labReason(context, pick, lab, names, zone, locale), pick.cost, pick.resource)
+                        LabPickRow(pick, pick.awakeInsteadOf?.let { stringResource(R.string.lab_reason_awake, names.name(it)) }.orEmpty(), now, zone, locale, use24h)
+                    }
+                    lab.goblin?.let { pick ->
+                        HorizontalDivider()
+                        LabPickRow(pick, stringResource(R.string.goblin_researcher), now, zone, locale, use24h)
                     }
                 }
-                if (labList.isNotEmpty()) {
-                    Text(stringResource(R.string.upgrades_lab_list), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-                    labList.forEachIndexed { i, id ->
-                        LabListRow(id, owned[id]?.second, owned[id]?.third, names.name(id),
-                            onUp = if (i > 0) ({ saveLab(labList.toMutableList().apply { add(i - 1, removeAt(i)) }) }) else null,
-                            onDown = if (i < labList.lastIndex) ({ saveLab(labList.toMutableList().apply { add(i + 1, removeAt(i)) }) }) else null,
-                            onRemove = { saveLab(labList - id) },
-                        )
-                    }
-                }
-                // Everything unlocked and not in the list: the ones with levels left first, then by name.
-                val others = owned.values.filter { it.first !in labList }
-                    .sortedWith(compareBy({ it.second >= it.third }, { names.name(it.first) }))
-                if (others.isNotEmpty()) {
-                    TextButton(onClick = { adding = !adding }) {
-                        Text(if (adding) stringResource(R.string.upgrades_lab_hide) else stringResource(R.string.upgrades_lab_add, others.size))
-                    }
-                }
-                if (adding) {
-                    for ((id, level, max) in others) LabListRow(id, level, max, names.name(id), onAdd = { saveLab(labList + id) })
-                }
+            }
+            item(key = "lab_list") { LabListCard(lab, rec, labList, export, now, zone, locale, ::saveLab) }
+        }
+        item(key = "goblins") {
+            SectionCard(stringResource(R.string.upgrades_goblins_title)) {
+                Text(stringResource(R.string.upgrades_goblins_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Toggle(R.string.goblin_builder, R.string.upgrades_goblin_builder_sub, config.goblinBuilder) { save(config.copy(goblinBuilder = it)) }
+                Toggle(R.string.goblin_researcher, R.string.upgrades_goblin_researcher_sub, config.goblinResearcher) { save(config.copy(goblinResearcher = it)) }
             }
         }
         item(key = "heroes") {
@@ -288,48 +289,237 @@ private fun PlanRow(itemId: Int, toLevel: Int, title: String, detail: String, be
                     Text(" !", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                 }
             }
-            Text(reason, style = MaterialTheme.typography.bodySmall)
+            if (reason.isNotEmpty()) Text(reason, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
 
+/** A suggested research, like [PlanRow]. */
+@Composable
+private fun LabPickRow(pick: LabPick, reason: String, now: Long, zone: ZoneId, locale: Locale, use24h: Boolean) {
+    val context = LocalContext.current
+    PlanRow(
+        pick.itemId, pick.toLevel, NextUpgradesText.labTitle(context, Names.get(context), pick), NextUpgradesText.labDetail(context, pick, now, zone, locale, use24h),
+        pick.finishesInBedtime, reason, pick.cost, pick.resource,
+    )
+}
+
 /**
- * A troop or spell in the lab list (with up, down and remove) or one to add (with [onAdd]): picture, name and level.
- * [level] and [max] are null when it is not unlocked.
+ * The lab priority list: everything with research left, top first, with when each is done and a line where the TH-ready
+ * date falls. It is ordered with the arrows, by tapping a row and typing its place, or as text (also through an AI).
+ *
+ * @param placed the player's stored order; [save] stores a new one.
  */
 @Composable
-private fun LabListRow(
-    id: Int, level: Int?, max: Int?, name: String,
-    onUp: (() -> Unit)? = null, onDown: (() -> Unit)? = null, onRemove: (() -> Unit)? = null, onAdd: (() -> Unit)? = null,
+private fun LabListCard(
+    lab: LabPlan, rec: Recommendation, placed: List<Int>, export: VillageExport, now: Long, zone: ZoneId, locale: Locale, save: (List<Int>) -> Unit,
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
-    val bitmap = remember(id, level) { WidgetIcons.get(context).bitmapForLevel(id, level, with(density) { 32.dp.roundToPx() })?.asImageBitmap() }
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (bitmap != null) Image(bitmap, contentDescription = null, modifier = Modifier.iconTile(32.dp)) else Spacer(Modifier.size(32.dp))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge)
-            if (level != null && max != null) {
+    val names = Names.get(context)
+    var all by rememberSaveable { mutableStateOf(false) }
+    var moving by remember { mutableStateOf<Int?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    // Also what is not unlocked yet, so it can be given a place before it is.
+    val locked = remember(export) { runCatching { LabPlanner.locked(MaxDataStore.get(context), export) }.getOrDefault(emptyList()) }
+    val order = lab.rows.map { it.itemId }
+    val open = lab.open
+    val visible = open.map { it.itemId }
+    fun move(id: Int, to: Int) = save(LabPlanner.move(order, lab.rows.count { it.placed }, visible, id, to))
+
+    SectionCard(stringResource(R.string.upgrades_lab_list)) {
+        Text(
+            if (rec.ready) stringResource(R.string.upgrades_lab_left, lab.left.size)
+            else stringResource(R.string.upgrades_lab_by_ready, lab.doneBy(rec.thReadyAt), lab.left.size),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(stringResource(R.string.upgrades_lab_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row {
+            TextButton(onClick = { editing = true }) { Text(stringResource(R.string.upgrades_lab_edit)) }
+            TextButton(onClick = {
+                copyText(context, assistantText(context, lab, locked, rec, now, names))
+                Toast.makeText(context, R.string.upgrades_lab_copied, Toast.LENGTH_LONG).show()
+            }) { Text(stringResource(R.string.upgrades_lab_copy_ai)) }
+        }
+        val shown = if (all) open else open.take(LAB_ROWS)
+        val marker = lab.markerIn(open, rec.thReadyAt)
+        val firstUnplaced = open.indexOfFirst { !it.placed }
+        for (i in 0..shown.size) {
+            if (i == marker && open.isNotEmpty()) {
+                ReadyMarker(
+                    if (rec.ready) stringResource(R.string.next_ready_now, rec.townHall + 1)
+                    else stringResource(R.string.upgrades_lab_marker, NextUpgradesText.labDate(rec.thReadyAt, zone, locale)),
+                )
+            }
+            if (i == shown.size) break
+            if (i == firstUnplaced) {
+                Text(stringResource(R.string.upgrades_lab_unplaced), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+            }
+            val row = shown[i]
+            LabListRow(
+                i + 1, row, names.name(row.itemId), rec, zone, locale,
+                onTap = { moving = row.itemId },
+                onUp = if (i > 0) ({ move(row.itemId, i - 1) }) else null,
+                onDown = if (i < open.lastIndex) ({ move(row.itemId, i + 1) }) else null,
+            )
+        }
+        if (all) {
+            val maxed = lab.rows.count { it.maxed }
+            if (maxed > 0) {
                 Text(
-                    if (level >= max) stringResource(R.string.upgrades_lab_maxed, level) else stringResource(R.string.upgrades_lab_level, level, max),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    pluralStringResource(R.plurals.upgrades_lab_maxed, maxed, maxed),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
                 )
             }
         }
-        if (onAdd != null) SymbolButton("+", stringResource(R.string.upgrades_lab_add_one), onAdd)
-        if (onUp != null || onDown != null || onRemove != null) {
-            SymbolButton("↑", stringResource(R.string.upgrades_lab_up), onUp)
-            SymbolButton("↓", stringResource(R.string.upgrades_lab_down), onDown)
-            SymbolButton("✕", stringResource(R.string.upgrades_lab_remove), onRemove)
+        if (open.size > LAB_ROWS) {
+            TextButton(onClick = { all = !all }) {
+                Text(if (all) stringResource(R.string.upgrades_lab_show_less) else stringResource(R.string.upgrades_lab_show_all, open.size))
+            }
         }
     }
+    moving?.let { id ->
+        MoveDialog(names.name(id), visible.indexOf(id) + 1, visible.size, onClose = { moving = null }) { place -> moving = null; move(id, place - 1) }
+    }
+    if (editing) {
+        EditListDialog(LabListText.format(order, names::name), order, locked, names, onClose = { editing = false }) { ids ->
+            editing = false
+            save(LabPlanner.replace(placed, ids))
+        }
+    }
+}
+
+/** The question for an AI assistant, with every name, its level and its research time. */
+private fun assistantText(context: Context, lab: LabPlan, locked: List<Int>, rec: Recommendation, now: Long, names: NameMap): String {
+    val data = MaxDataStore.get(context)
+    fun days(seconds: Long) = String.format(Locale.ROOT, "%.1f days", seconds / 86_400.0)
+    val items = lab.rows.map { r ->
+        val note = when {
+            r.locked -> "not unlocked yet, ${days(r.seconds)} to max"
+            r.maxed -> "level ${r.level}, maxed for this Town Hall"
+            else -> "level ${r.level} of ${r.maxLevel}, ${days(r.seconds)} left"
+        }
+        LabListText.Item(names.name(r.itemId), note)
+    } + locked.filter { id -> lab.rows.none { it.itemId == id } }.mapNotNull { id ->
+        data.items[id]?.let { LabListText.Item(names.name(id), "not unlocked yet, ${days(LabPlanner.secondsLeft(it, 1, LabPlanner.maxLevel(it, rec.townHall)))} to max") }
+    }
+    return LabListText.forAssistant(rec.townHall, if (rec.ready) 0 else (rec.thReadyAt - now + 43_200) / 86_400, items)
+}
+
+private fun copyText(context: Context, text: String) {
+    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Clash Trackers lab list", text))
+}
+
+private fun pasteText(context: Context): String? =
+    context.getSystemService(ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+
+/** The line in the lab list where the TH-ready date falls: what is above it gets done in time. */
+@Composable
+private fun ReadyMarker(text: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        HorizontalDivider(Modifier.weight(1f), thickness = 2.dp, color = MaterialTheme.colorScheme.tertiary)
+        Text(
+            text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.tertiary,
+            modifier = Modifier.padding(horizontal = 10.dp),
+        )
+        HorizontalDivider(Modifier.weight(1f), thickness = 2.dp, color = MaterialTheme.colorScheme.tertiary)
+    }
+}
+
+/** A row of the lab priority list: its place, picture, name, level and when it is done, and the arrows. */
+@Composable
+private fun LabListRow(place: Int, row: LabRow, name: String, rec: Recommendation, zone: ZoneId, locale: Locale, onTap: () -> Unit, onUp: (() -> Unit)?, onDown: (() -> Unit)?) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val bitmap = remember(row.itemId, row.level) {
+        WidgetIcons.get(context).bitmapForLevel(row.itemId, row.level, with(density) { 32.dp.roundToPx() })?.asImageBitmap()
+    }
+    Row(Modifier.fillMaxWidth().clickable(onClick = onTap).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(place.toString(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(24.dp))
+        if (bitmap != null) Image(bitmap, contentDescription = null, modifier = Modifier.iconTile(32.dp)) else Spacer(Modifier.size(32.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val done = row.doneAt
+            val sub = if (done == null) stringResource(R.string.upgrades_lab_locked, NextUpgradesText.units(context).format(row.seconds)) else {
+                val level = row.level ?: 0
+                val byReady = row.levelAt(rec.thReadyAt)
+                // Halfway at the TH-ready date: the level it gets to by then.
+                if (!rec.ready && byReady > level && byReady < row.maxLevel) stringResource(R.string.upgrades_lab_level_by, level, row.maxLevel, byReady)
+                else stringResource(R.string.upgrades_lab_level, level, row.maxLevel, NextUpgradesText.shortDate(done, zone, locale))
+            }
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        SymbolButton("\u2191", stringResource(R.string.upgrades_lab_up), onUp)
+        SymbolButton("\u2193", stringResource(R.string.upgrades_lab_down), onDown)
+    }
+}
+
+/** "Healer": type its new place, or send it to the top. */
+@Composable
+private fun MoveDialog(name: String, place: Int, count: Int, onClose: () -> Unit, onMove: (Int) -> Unit) {
+    var text by remember { mutableStateOf(place.toString()) }
+    val to = text.toIntOrNull()?.takeIf { it in 1..count }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(name) },
+        text = {
+            OutlinedTextField(
+                text, { v -> text = v.filter(Char::isDigit).take(3) }, singleLine = true, isError = to == null,
+                label = { Text(stringResource(R.string.upgrades_lab_move_to, count)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        },
+        confirmButton = { TextButton(onClick = { to?.let(onMove) }, enabled = to != null) { Text(stringResource(R.string.upgrades_lab_move)) } },
+        dismissButton = { TextButton(onClick = { onMove(1) }) { Text(stringResource(R.string.upgrades_lab_top)) } },
+    )
+}
+
+/** The list as text, one name per line: edit it, or paste an AI's answer. Says what it read before anything is saved. */
+@Composable
+private fun EditListDialog(start: String, order: List<Int>, locked: List<Int>, names: NameMap, onClose: () -> Unit, onSave: (List<Int>) -> Unit) {
+    val context = LocalContext.current
+    var text by rememberSaveable { mutableStateOf(start) }
+    val parsed = remember(text) { LabListText.parse(text, (order + locked).distinct(), names::name) }
+    val leftOut = order.count { it !in parsed.ids }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.upgrades_lab_list)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.upgrades_lab_edit_hint), style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 320.dp))
+                Text(
+                    listOfNotNull(
+                        stringResource(R.string.upgrades_lab_found, parsed.ids.size),
+                        if (leftOut > 0) pluralStringResource(R.plurals.upgrades_lab_left_out, leftOut, leftOut) else null,
+                    ).joinToString(" \u00b7 "),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (parsed.unknown.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.upgrades_lab_unknown, parsed.unknown.joinToString(", ")), maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(parsed.ids) }, enabled = parsed.ids.isNotEmpty()) { Text(stringResource(R.string.upgrades_lab_save)) } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onClose) { Text(stringResource(R.string.upgrades_lab_cancel)) }
+                TextButton(onClick = { pasteText(context)?.let { text = it } }) { Text(stringResource(R.string.upgrades_lab_paste)) }
+            }
+        },
+    )
 }
 
 /** A small button showing [symbol], read out as [label]; greyed out without [onClick]. */
 @Composable
 private fun SymbolButton(symbol: String, label: String, onClick: (() -> Unit)?) {
-    TextButton(onClick = { onClick?.invoke() }, enabled = onClick != null, modifier = Modifier.semantics { contentDescription = label }) {
+    TextButton(
+        onClick = { onClick?.invoke() }, enabled = onClick != null, contentPadding = PaddingValues(0.dp),
+        modifier = Modifier.size(44.dp).semantics { contentDescription = label },
+    ) {
         Text(symbol, style = MaterialTheme.typography.titleMedium)
     }
 }

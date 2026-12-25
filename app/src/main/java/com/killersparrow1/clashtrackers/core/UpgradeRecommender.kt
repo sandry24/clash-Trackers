@@ -100,6 +100,10 @@ data class PlanConfig(
      * the TH-ready date, since they are still needed.
      */
     val heroBreaks: Set<Int> = emptySet(),
+    /** The event Goblin Builder is in the village: suggest an upgrade for him too. */
+    val goblinBuilder: Boolean = false,
+    /** The event Goblin Researcher is in the village: suggest a research for him too (see [LabPlanner]). */
+    val goblinResearcher: Boolean = false,
 ) {
     fun target(track: TrackId): Double =
         if (track.type == TrackType.HERO) heroTargets[track.heroId] ?: defaultHeroTarget
@@ -139,6 +143,8 @@ data class Recommendation(
     val builders: Int,
     /** What the builder upgrades starting in the next [UpgradeRecommender.SOON] cost, by resource (0 Gold, 1 Elixir, 2 Dark Elixir). */
     val soonCost: Map<Int, Long> = emptyMap(),
+    /** What the event Goblin Builder should do next; null when he is not used or nothing is left for him. */
+    val goblin: UpgradePick? = null,
 )
 
 /**
@@ -165,6 +171,11 @@ data class Recommendation(
  * The Apprentice ([apprenticeHero]): on the bottleneck hero if there is one, since every hour he saves there is an hour
  * off the date. Otherwise the builders' workload sets the date and an hour he saves counts the same anywhere, so he
  * stays on a hero that is upgrading (it is back sooner), or goes with the next upgrade that starts once he is free.
+ *
+ * The event Goblin Builder (when he is used) is one builder more, for his next upgrade only: nobody knows how long he
+ * stays. He takes his turn with the others in order of when they are free, so he gets what the next builder would have
+ * got. He leaves the Apprentice's hero to a regular builder, since the Apprentice cannot work with him, and he does not
+ * move the TH-ready date.
  */
 object UpgradeRecommender {
     const val QUEEN = 28000001
@@ -402,6 +413,8 @@ object UpgradeRecommender {
          */
         apprentice: ApprenticeSlot? = null,
         config: PlanConfig = PlanConfig.DEFAULT,
+        /** When the event Goblin Builder is free (now, or when his running upgrade ends); null when he is not used. */
+        goblinAt: Long? = null,
     ): Recommendation? {
         val th = townHall(data, export) ?: return null
         if (data.items.isEmpty() || export.ownedLevels.isEmpty()) return null
@@ -448,6 +461,10 @@ object UpgradeRecommender {
         }
 
         val picks = mutableListOf<UpgradePick>()
+        var goblin: UpgradePick? = null
+        var goblinFree = goblinAt?.let { maxOf(it, now) }
+        // The upgrade the Goblin Builder is on now: not a regular builder, but a hero with him is upgrading all the same.
+        val goblinRunning = export.builderJobs.filter { it.isGoblin }.map { it to jobFinish(it) }
         // Picks past [count] are only added up for [soonCost]: they never change the first ones.
         val soonCost = mutableMapOf<Int, Long>()
         val soonEnd = now + SOON
@@ -457,19 +474,25 @@ object UpgradeRecommender {
         for (i in 0 until MAX_PICKS) {
             if (free.isEmpty()) break
             // A builder that frees up while you sleep gets its next upgrade when you wake up.
-            val (freeAt, rides) = free.first()
+            // The Goblin Builder takes this turn when he is free before the next regular builder.
+            val byGoblin = goblinFree != null && goblinFree < free.first().first
+            val (freeAt, rides) = if (byGoblin) goblinFree!! to false else free.first()
             // A builder already free when you look starts now, even in your bedtime: you are awake to start it, and the
             // pick still prefers one that ends while you are awake (one that runs through the night).
             val startAt = if (freeAt <= now) now else sleep?.nextAwake(freeAt, zone) ?: freeAt
-            if (picks.size >= count && startAt >= soonEnd) break
-            free.removeAt(0)
+            if (picks.size >= count && startAt >= soonEnd && goblinFree == null) break
+            if (byGoblin) goblinFree = null else free.removeAt(0)
             // Builders still busy on each track when this pick starts.
             val active = running.filter { it.second > startAt }.mapNotNull { itemTrack[it.first.dataId] } +
                 pickedTracks.filter { it.second > startAt }.map { it.first }
             // At the hero limit no hero is picked: this builder takes a building.
-            val heroesFull = config.heroLimit > 0 && active.count { it.type == TrackType.HERO } >= config.heroLimit
-            val options = byTrack.keys.filter { t -> (!heroesFull || t.type != TrackType.HERO) && candidates(byTrack.getValue(t), startAt).isNotEmpty() }
-            if (options.isEmpty()) { if (heroesFull) continue else break }
+            val heroesActive = active.count { it.type == TrackType.HERO } +
+                goblinRunning.count { it.second > startAt && itemTrack[it.first.dataId]?.type == TrackType.HERO }
+            val heroesFull = config.heroLimit > 0 && heroesActive >= config.heroLimit
+            val options = byTrack.keys.filter { t ->
+                (!heroesFull || t.type != TrackType.HERO) && !(byGoblin && home != null && t.heroId == home) && candidates(byTrack.getValue(t), startAt).isNotEmpty()
+            }
+            if (options.isEmpty()) { if (heroesFull || byGoblin) continue else break }
             val behind = options.filter { leftToTarget(it, byTrack.getValue(it), config) > 0 }
             val labEntry = if (!config.labFirst) null else entries.firstOrNull { it.id == LABORATORY && candidates(listOf(it), startAt).isNotEmpty() }
             val hallEntry = if (!config.labFirst) null else entries.firstOrNull { it.id == HERO_HALL && candidates(listOf(it), startAt).isNotEmpty() }
@@ -535,7 +558,7 @@ object UpgradeRecommender {
                 filler = true
             }
             // He goes on the bottleneck hero's next level; without one, on this builder's pick if he rides with it.
-            fun carries(t: TrackId) = if (home != null) priority != PickPriority.LAB && t.type == TrackType.HERO && t.heroId == home else rides
+            fun carries(t: TrackId) = !byGoblin && if (home != null) priority != PickPriority.LAB && t.type == TrackType.HERO && t.heroId == home else rides
             fun best(e: Entry) = e.copies.maxOf { it.level }
             /** The pick within a track's [list]. */
             fun choose(list: List<Entry>, withApprentice: Boolean, onlyNew: Boolean = false): Choice {
@@ -625,7 +648,7 @@ object UpgradeRecommender {
                 entry.id, copy.level, copy.level + 1, secs, startAt, finishAt, !choice.awake, reason, withApprentice,
                 entry.gold.price(step.cost, JobCategory.BUILDER), step.resource,
             )
-            if (picks.size < count) picks += pick
+            if (byGoblin) goblin = pick else if (picks.size < count) picks += pick
             if (startAt < soonEnd) soonCost.merge(pick.resource, pick.cost, Long::plus)
             // The picked copy counts as done for the next picks, like a running upgrade. A hero takes one builder at a
             // time: his next level can go on once this one ends, like a hero whose upgrade is running.
@@ -634,10 +657,10 @@ object UpgradeRecommender {
             pickedTracks += track to finishAt
             slot?.takeIf { withApprentice }?.let { s -> slot = s.copy(sessionAt = s.firstSession(maxOf(startAt, s.freeAt ?: startAt)), freeAt = finishAt) }
             // He stays with this builder's upgrade, so he comes back with the builder.
-            free += finishAt to (withApprentice && home == null)
+            if (!byGoblin) free += finishAt to (withApprentice && home == null)
             free.sortBy { it.first }
         }
-        return Recommendation(th, picks, now + clock, clock <= 0, statuses, workers, soonCost)
+        return Recommendation(th, picks, now + clock, clock <= 0, statuses, workers, soonCost, goblin)
     }
 
     /** Next level of every copy free at [at] below the cap, one per distinct level of an item. */

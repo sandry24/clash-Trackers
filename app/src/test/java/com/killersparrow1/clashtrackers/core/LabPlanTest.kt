@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The lab plan from the Upgrades tab's ordered list. */
+/** The lab plan from the Upgrades tab's priority list. */
 class LabPlanTest {
     private val day = 86_400L
     private val hour = 3600L
@@ -40,12 +40,12 @@ class LabPlanTest {
     private val village = mapOf(witch to listOf(3), edrag to listOf(1), golem to listOf(2), giant to listOf(1), rage to listOf(3))
 
     @Test fun followsTheListTopFirstEachToItsMax() {
-        val plan = LabPlanner.compute(data, export(village), listOf(witch, edrag), now = 0, count = 10)
+        val plan = LabPlanner.compute(data, export(village), listOf(witch, edrag), now = 0, count = 4)
         // Witch 3 -> 5 (two days), then the Electro Dragon 1 -> 3 (its 4th level needs Town Hall 2).
         assertEquals(listOf(witch to 4, witch to 5, edrag to 2, edrag to 3), plan.picks.map { it.itemId to it.toLevel })
         assertEquals(listOf(0L, day, 2 * day, 4 * day), plan.picks.map { it.startAt })
-        assertEquals(6 * day, plan.doneAt)
-        assertFalse(plan.listEmpty)
+        assertEquals(2 * day, plan.rows.first { it.itemId == witch }.doneAt)
+        assertEquals(6 * day, plan.rows.first { it.itemId == edrag }.doneAt)
     }
 
     @Test fun eachResearchCarriesThePriceOfItsLevel() {
@@ -75,25 +75,106 @@ class LabPlanTest {
         assertEquals(mapOf(1 to 300L), plan.soonCost)
     }
 
-    @Test fun itemsNotInTheListAreSkippedAndMaxedOnesDropOut() {
-        val plan = LabPlanner.compute(data, export(village), listOf(rage, giant), now = 0, count = 10)
-        // Rage is already at its max (3): only the Giant is researched.
-        assertTrue(plan.picks.all { it.itemId == giant })
-        assertEquals(4, plan.picks.size)
+    @Test fun everythingElseUnlockedFollowsThePlayersOrderSoTheLabNeverStops() {
+        val plan = LabPlanner.compute(data, export(village), listOf(rage, giant), now = 0, count = 100)
+        // Rage is at its max (3), so the Giant comes first; then what the player never placed, in the game's order.
+        assertEquals(listOf(giant, golem, witch, edrag), plan.picks.map { it.itemId }.distinct())
+        assertEquals(4 + 3 + 2 + 2, plan.picks.size)
+        assertEquals(listOf(rage, giant, golem, witch, edrag), plan.rows.map { it.itemId })
+        assertEquals(listOf(true, true, false, false, false), plan.rows.map { it.placed })
+        // A maxed one keeps its place but is not in what is left to do.
+        assertTrue(plan.rows.first().maxed)
+        assertEquals(listOf(giant, golem, witch, edrag), plan.open.map { it.itemId })
+    }
+
+    @Test fun oneNotUnlockedYetKeepsItsPlaceAndIsPassedOver() {
+        val plan = LabPlanner.compute(data, export(village - witch), listOf(witch, giant), now = 0, count = 1)
+        assertEquals(giant, plan.picks.single().itemId)
+        assertTrue(plan.rows.first().locked)
+        assertEquals(listOf(witch), LabPlanner.locked(data, export(village - witch)))
+        assertNull(plan.rows.first().doneAt)
+        // It is listed with the open ones, but not counted as research left.
+        assertEquals(witch, plan.open.first().itemId)
+        assertFalse(plan.left.any { it.itemId == witch })
+        // Without being placed it is not in the list at all.
+        assertFalse(witch in LabPlanner.order(data, export(village - witch), listOf(giant)))
+    }
+
+    @Test fun theThReadyDateFallsBeforeTheFirstOneNotDoneByThen() {
+        // Witch done at day 2, Electro Dragon at day 6 (its next level at day 4), then the rest.
+        val plan = LabPlanner.compute(data, export(village), listOf(witch, edrag), now = 0)
+        assertEquals(1, plan.markerIn(plan.open, 5 * day))
+        assertEquals(1, plan.doneBy(5 * day))
+        assertEquals(2, plan.rows.first { it.itemId == edrag }.levelAt(5 * day))
+        assertEquals(0, plan.markerIn(plan.open, day))
+        // Everything is done long before: the line goes under the last one.
+        assertEquals(plan.open.size, plan.markerIn(plan.open, 1_000 * day))
+        assertEquals(4, plan.left.size)
+        assertEquals(4, plan.doneBy(1_000 * day))
+    }
+
+    @Test fun movingPutsItAtThePlaceShownAndKeepsTheMaxedOnesWhereTheyAre() {
+        // Order: witch, rage (maxed, not shown), edrag, golem; the last two were never placed.
+        val order = listOf(witch, rage, edrag, golem, giant)
+        val shown = listOf(witch, edrag, golem, giant)
+        // Up one: in front of the Witch.
+        assertEquals(listOf(edrag, witch, rage), LabPlanner.move(order, 3, shown, edrag, 0))
+        // Down one: right behind the next one shown.
+        assertEquals(listOf(rage, edrag, witch), LabPlanner.move(order, 3, shown, witch, 1))
+        // One never placed joins the order; the others stay unplaced.
+        assertEquals(listOf(giant, witch, rage, edrag), LabPlanner.move(order, 3, shown, giant, 0))
+        // To the very bottom: everything above it is placed too, or it could not stay there.
+        assertEquals(listOf(rage, edrag, golem, giant, witch), LabPlanner.move(order, 3, shown, witch, 3))
+        assertEquals(LabPlanner.move(order, 3, shown, witch, 3), LabPlanner.move(order, 3, shown, witch, 99))
+    }
+
+    @Test fun pastingAListPutsWhatWasLeftOutBehindIt() {
+        assertEquals(listOf(golem, witch, rage, edrag), LabPlanner.replace(listOf(witch, rage, edrag), listOf(golem, witch)))
+    }
+
+    @Test fun theGoblinResearcherTakesTheNextOneTheLabIsNotOn() {
+        // Both free now: the lab takes the Witch, he takes the Electro Dragon (one research only).
+        val both = LabPlanner.compute(data, export(village), listOf(witch, edrag), now = 0, count = 3, goblinAt = 0)
+        assertEquals(witch to 4, both.picks[0].itemId to both.picks[0].toLevel)
+        assertEquals(edrag to 2, both.goblin!!.itemId to both.goblin!!.toLevel)
+        assertEquals(0L, both.goblin!!.startAt)
+        assertEquals(2 * day, both.goblin!!.finishAt)
+        // The lab then goes on with the Witch, and with the Electro Dragon once his level is done.
+        assertEquals(listOf(witch to 5, edrag to 3), both.picks.drop(1).map { it.itemId to it.toLevel })
+        assertEquals(4 * day, both.rows.first { it.itemId == edrag }.doneAt)
+        assertEquals(200L, both.soonCost[1])
+        // The lab busy until day 3: he is free first and takes the top one.
+        val busy = LabPlanner.compute(data, export(village), listOf(witch, edrag), now = 0, freeAt = 3 * day, count = 1, goblinAt = 0)
+        assertEquals(witch, busy.goblin!!.itemId)
+        assertNull(LabPlanner.compute(data, export(village), listOf(witch), now = 0).goblin)
+    }
+
+    @Test fun theLabLeavesWhatTheGoblinIsOnUntilHeIsDone() {
+        // He is taking the Witch to 4 for 2 more days (the export counts the running level: 3 -> 4 in progress reads as 4).
+        val job = Job(JobCategory.LAB, JobSource.UNIT, witch, 3, remainingAtT0 = 2 * day, helperLinked = false, isGoblin = true)
+        val e = export(village + (witch to listOf(4)), listOf(job))
+        val finish = { j: Job -> j.remainingAtT0 }
+        val plan = LabPlanner.compute(data, e, listOf(witch, edrag), now = 0, count = 2, finish = finish)
+        assertEquals(edrag, plan.picks[0].itemId)
+        assertEquals(witch to 5, plan.picks[1].itemId to plan.picks[1].toLevel)
+        assertEquals(2 * day, plan.picks[1].startAt)
+        assertEquals(2 * day, LabPlanner.goblinFreeAt(e, 0, finish))
+        // Nothing else left: the lab waits for him.
+        val only = export(mapOf(witch to listOf(4)), listOf(job))
+        assertEquals(2 * day, LabPlanner.compute(data, only, listOf(witch), now = 0, finish = finish).picks.single().startAt)
     }
 
     @Test fun aNewTownHallAddsTheNewLevelsByItself() {
         val owned = village + (witch to listOf(5)) + (edrag to listOf(3))
-        assertTrue(LabPlanner.compute(data, export(owned), listOf(witch, edrag), now = 0).picks.isEmpty())
-        val next = LabPlanner.compute(data, export(owned, th = 2), listOf(witch, edrag), now = 0)
+        assertFalse(LabPlanner.compute(data, export(owned), listOf(witch, edrag), now = 0, count = 50).picks.any { it.itemId == edrag })
+        val next = LabPlanner.compute(data, export(owned, th = 2), listOf(witch, edrag), now = 0, count = 1)
         assertEquals(listOf(edrag to 4), next.picks.map { it.itemId to it.toLevel })
     }
 
-    @Test fun anEmptyListHasNoPlanAndNoDate() {
+    @Test fun withoutAnOrderTheLabStillHasSomethingToDo() {
         val plan = LabPlanner.compute(data, export(village), emptyList(), now = 0)
-        assertTrue(plan.listEmpty)
-        assertTrue(plan.picks.isEmpty())
-        assertNull(plan.doneAt)
+        assertEquals(giant, plan.picks.first().itemId)
+        assertTrue(plan.rows.none { it.placed })
     }
 
     @Test fun theLabIsBusyWithTheRunningResearchAndTheLabUpgrade() {
@@ -149,22 +230,5 @@ class LabPlanTest {
         assertEquals(night, free.picks.first().startAt)
         val later = LabPlanner.compute(data, export(village), listOf(witch), now = night, freeAt = night + hour, sleep = sleep, zone = utc)
         assertEquals(wake, later.picks.first().startAt)
-    }
-
-    @Test fun theLabIsLateOnlyWhenItRunsPastTheThReadyDateByMoreThanHalfADay() {
-        assertNull(LabPlanner.daysLate(10 * day, 12 * day))
-        assertNull(LabPlanner.daysLate(10 * day + 11 * hour, 10 * day))
-        assertEquals(1, LabPlanner.daysLate(10 * day + 13 * hour, 10 * day))
-        assertEquals(6, LabPlanner.daysLate(16 * day, 10 * day))
-        assertNull(LabPlanner.daysLate(null, 10 * day))
-        assertNull(LabPlanner.daysLate(10 * day, null))
-    }
-
-    @Test fun ownedListsUnlockedLabItemsWithTheirMax() {
-        val owned = LabPlanner.owned(data, export(village)).associate { it.first to (it.second to it.third) }
-        assertEquals(3 to 5, owned[witch])
-        assertEquals(1 to 3, owned[edrag])
-        // The Laboratory is a building, not research.
-        assertFalse(GameIds.LABORATORY in owned)
     }
 }

@@ -51,6 +51,8 @@ object PlanConfigStore {
             awakeSwitch = p.getBoolean("awake_switch", d.awakeSwitch),
             catchUp = p.getBoolean("catch_up", d.catchUp),
             heroBreaks = p.getStringSet(BREAKS, null).orEmpty().mapNotNull { it.toIntOrNull() }.toSet(),
+            goblinBuilder = p.getBoolean("goblin_builder", d.goblinBuilder),
+            goblinResearcher = p.getBoolean("goblin_researcher", d.goblinResearcher),
         )
     }
 
@@ -65,6 +67,8 @@ object PlanConfigStore {
             .putBoolean("apprentice_heroes", config.apprenticeOnHeroes)
             .putBoolean("awake_switch", config.awakeSwitch)
             .putBoolean("catch_up", config.catchUp)
+            .putBoolean("goblin_builder", config.goblinBuilder)
+            .putBoolean("goblin_researcher", config.goblinResearcher)
             .putStringSet(BREAKS, config.heroBreaks.map { it.toString() }.toSet())
             .apply()
         version++

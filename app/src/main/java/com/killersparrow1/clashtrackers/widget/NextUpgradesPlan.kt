@@ -39,7 +39,8 @@ import kotlin.math.roundToInt
 /**
  * The upgrade plan for one village, shared by the Next upgrades widget and the Upgrades tab so both always show the
  * same picks: the account's timers, Gold Pass, bedtime, the Apprentice plan and the Upgrades tab's settings, plus the
- * lab plan from the Upgrades tab's lab list.
+ * lab plan from the Upgrades tab's priority list. The event Goblin Builder and Goblin Researcher get their own pick when
+ * they are switched on there.
  */
 object NextUpgradesPlan {
     /** [heroBreaks]: heroes on a break in the Upgrades tab (shown as a reminder). [lab]: the lab plan. */
@@ -79,10 +80,12 @@ object NextUpgradesPlan {
         val rec = UpgradeRecommender.compute(
             data, export, builders, now, jobFinish,
             goldPass = goldPass, sleep = SleepStore.get(app), zone = ZoneId.systemDefault(), count = count, apprentice = slot, config = config,
+            goblinAt = if (config.goblinBuilder) export.builderJobs.filter { it.isGoblin }.maxOfOrNull(jobFinish)?.coerceAtLeast(now) ?: now else null,
         )
         ApprenticePlanStore.set(app, tag, ApprenticePlanner.remember(memory, rec?.picks?.firstOrNull { it.withApprentice }, export.builderJobs))
         // The lab: free after the research running now (with the Lab Assistant on it) and the Laboratory's own upgrade.
-        val labFree = LabPlanner.labFreeAt(export, now) { if (it.category == JobCategory.LAB) finishWith(state.links)(it) else jobFinish(it) }
+        val labFinish = { job: Job -> if (job.category == JobCategory.LAB) finishWith(state.links)(job) else jobFinish(job) }
+        val labFree = LabPlanner.labFreeAt(export, now, labFinish)
         val assistantSaving = engine.settings.labAssistantSavingSecOverride
             ?: ((export.helper(GameIds.HELPER_LAB_ASSISTANT)?.level ?: 0) * 3600L)
         val assistant = export.nextHelperActivation?.takeIf { assistantSaving > 0 }
@@ -91,6 +94,7 @@ object NextUpgradesPlan {
             LabPlanner.compute(
                 data, export, LabListStore.get(app), now, labFree, goldPass, assistant, SleepStore.get(app), ZoneId.systemDefault(),
                 count = labCount, awakeSwitch = config.awakeSwitch,
+                goblinAt = if (config.goblinResearcher) LabPlanner.goblinFreeAt(export, now, labFinish) else null, finish = labFinish,
             )
         }.getOrNull()
         return Result(rec, status, config.heroBreaks, lab)
@@ -162,15 +166,25 @@ internal object NextUpgradesText {
         timing(ctx, units(ctx).format(pick.seconds), pick.startAt, pick.finishAt, now, zone, locale, use24h)
 
     /**
-     * "Lab · list done ~Mon 2 Feb, 6 d after TH-ready" when the list runs past [thReadyAt] (the warning comes first), else
-     * why it was moved up (it ends while you're awake and the one above would not), else "Lab · list done ~Mon 2 Feb".
+     * Why a research was moved up (it ends while you're awake and the one above would not), else how much of the list is
+     * done by the TH-ready date: "Lab · 14 of 28 done by TH-ready".
      */
-    fun labReason(ctx: Context, pick: LabPick, plan: LabPlan, names: NameMap, zone: ZoneId, locale: Locale): String {
-        // A list running past TH-ready is a red line in the Upgrades tab, not here (the widget stays calm).
-        val date = plan.doneAt?.let { labDate(it, zone, locale) } ?: "?"
+    fun labReason(ctx: Context, pick: LabPick, plan: LabPlan, rec: Recommendation, names: NameMap): String {
         pick.awakeInsteadOf?.let { return ctx.getString(R.string.lab_reason_awake, names.name(it)) }
-        return ctx.getString(R.string.lab_reason_list, date)
+        return when {
+            plan.rows.none { it.placed } -> ctx.getString(R.string.lab_reason_no_order)
+            rec.ready -> ctx.getString(R.string.lab_reason_next)
+            else -> ctx.getString(R.string.lab_reason_by_ready, plan.doneBy(rec.thReadyAt), plan.left.size)
+        }
     }
+
+    /** "Goblin Builder: X-Bow 5 → 6 · 4d · ends Tue 13:00", or null when he is switched off or has nothing to do. */
+    fun goblinBuilderLine(ctx: Context, rec: Recommendation, names: NameMap, now: Long, zone: ZoneId, locale: Locale, use24h: Boolean): String? =
+        rec.goblin?.let { ctx.getString(R.string.goblin_line, ctx.getString(R.string.goblin_builder), title(ctx, names, it), detail(ctx, it, now, zone, locale, use24h)) }
+
+    /** The same for the Goblin Researcher. */
+    fun goblinResearcherLine(ctx: Context, lab: LabPlan?, names: NameMap, now: Long, zone: ZoneId, locale: Locale, use24h: Boolean): String? =
+        lab?.goblin?.let { ctx.getString(R.string.goblin_line, ctx.getString(R.string.goblin_researcher), labTitle(ctx, names, it), labDetail(ctx, it, now, zone, locale, use24h)) }
 
     /**
      * The loot to have ready for the next 24 hours: builder upgrades and research that start in that time, by resource
@@ -183,12 +197,13 @@ internal object NextUpgradesText {
         return total.filterValues { it > 0 }.toSortedMap().toList()
     }
 
-    /** The lab list runs past the TH-ready date by this many days (null when it does not). */
-    fun labDaysLate(plan: LabPlan?, rec: Recommendation?): Int? = LabPlanner.daysLate(plan?.doneAt, rec?.thReadyAt)
-
     /** "Mon 2 Feb". */
     fun labDate(at: Long, zone: ZoneId, locale: Locale): String =
         DateTimeFormatter.ofPattern("EEE d MMM", locale).format(Instant.ofEpochSecond(at).atZone(zone))
+
+    /** "2 Feb", for the lab list's short lines. */
+    fun shortDate(at: Long, zone: ZoneId, locale: Locale): String =
+        DateTimeFormatter.ofPattern("d MMM", locale).format(Instant.ofEpochSecond(at).atZone(zone))
 
     fun reason(ctx: Context, pick: UpgradePick, rec: Recommendation, names: NameMap): String {
         val r = pick.reason

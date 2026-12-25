@@ -603,6 +603,50 @@ class UpgradeRecommenderTest {
         assertEquals(setOf(queen, king), run(e, config = both).picks.take(2).map { it.itemId }.toSet())
     }
 
+    @Test fun theGoblinBuilderGetsTheUpgradeTheNextFreeBuilderWouldHaveGot() {
+        val finish = { j: Job -> j.remainingAtT0 }
+        fun plan(e: VillageExport, goblinAt: Long?, builders: Int = 1, apprentice: ApprenticeSlot? = null, config: PlanConfig = PlanConfig.DEFAULT, count: Int = 3) =
+            UpgradeRecommender.compute(data, e, builders, 0, finish, zone = utc, count = count, config = config, goblinAt = goblinAt, apprentice = apprentice)!!
+        val camp = Job(JobCategory.BUILDER, JobSource.BUILDING, armyCamp, 2, remainingAtT0 = 3 * day, helperLinked = false)
+        val busy = export(baseLevels + (armyCamp to listOf(3)), listOf(camp), mapOf(armyCamp to listOf(2)))
+        // Not used: no pick for him, and the builder's plan is as it was.
+        val without = plan(busy, null)
+        assertNull(without.goblin)
+        assertEquals(queen, without.picks[0].itemId)
+        // Free now, while the only builder is busy for 3 days: he takes the Queen, and the builder goes on after that.
+        val with = plan(busy, 0)
+        assertEquals(queen, with.goblin!!.itemId)
+        assertEquals(0L, with.goblin!!.startAt)
+        assertEquals(3, with.picks.size)
+        assertEquals(3 * day, with.picks[0].startAt)
+        // Her next level comes after his: 5 -> 6 is not suggested twice.
+        assertFalse(with.picks.any { it.itemId == queen && it.toLevel == with.goblin!!.toLevel })
+        // He is not a permanent builder: the date stays.
+        assertEquals(without.thReadyAt, with.thReadyAt)
+        // With a builder free as well, the builder goes first.
+        val both = plan(export(baseLevels), 0)
+        assertEquals(queen, both.picks[0].itemId)
+        assertFalse(both.goblin!!.itemId == queen)
+        // His own running upgrade ends first; then he gets a pick, however many builder picks are asked for.
+        assertEquals(5 * day, plan(busy, 5 * day, count = 1).goblin!!.startAt)
+        // A hero he is on counts toward the hero limit.
+        val his = Job(JobCategory.BUILDER, JobSource.HERO, king, 4, remainingAtT0 = 4 * day, helperLinked = false, isGoblin = true)
+        val onKing = export(baseLevels, listOf(his), mapOf(king to listOf(4)))
+        assertTrue(plan(onKing, null, config = PlanConfig(heroLimit = 1)).picks.filter { it.startAt < 4 * day }.none { it.itemId == queen })
+    }
+
+    @Test fun theGoblinBuilderLeavesTheApprenticesHeroToABuilder() {
+        val finish = { j: Job -> j.remainingAtT0 }
+        // Six builders and little other work: the Queen's chain sets the date, so the Apprentice belongs on her.
+        val e = export(baseLevels + (queen to listOf(1)), (1..6).map { Job(JobCategory.BUILDER, JobSource.TRAP, 12_000_000 + it, 1, remainingAtT0 = day, helperLinked = false) })
+        val slot = ApprenticeSlot(null, 4 * 3600L, 0, 23 * 3600L)
+        val rec = UpgradeRecommender.compute(data, e, 6, 0, finish, zone = utc, apprentice = slot, goblinAt = 0)!!
+        assertTrue(rec.picks[0].withApprentice)
+        assertEquals(queen, rec.picks[0].itemId)
+        assertFalse(rec.goblin!!.itemId == queen)
+        assertFalse(rec.goblin!!.withApprentice)
+    }
+
     @Test fun withoutABottleneckTheApprenticeStaysOnAHeroThatIsUpgrading() {
         val warden = UpgradeRecommender.WARDEN
         val d = MaxData.fromJson(
